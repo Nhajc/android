@@ -107,6 +107,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun commentApi(retrofit: Retrofit): com.nhajc.android.data.network.CommentApi = retrofit.create()
+
+    @Provides
+    @Singleton
     fun releaseApi(retrofit: Retrofit): ReleaseApi = retrofit.create()
 
     @Provides

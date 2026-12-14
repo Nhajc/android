@@ -186,7 +186,8 @@ internal fun PlayerScreen(
                         isFavorite = song?.isFavorite == true,
                         isFavoriteEnabled = song != null && !uiState.isUpdatingFavorite,
                         onFavoriteClick = onFavoriteClick,
-                        onAddToPlaylistClick = { addingSong = song }
+                        onAddToPlaylistClick = { addingSong = song },
+                        song = song
                     )
                 }
             )

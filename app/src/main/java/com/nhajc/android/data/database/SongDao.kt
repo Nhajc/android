@@ -17,6 +17,18 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SongDao {
+    @Query("UPDATE Songs SET fileQuality = NULL, downloadedAt = NULL, downloadChoice = 'INHERIT'")
+    suspend fun clearAllFiles()
+
+    @Query("DELETE FROM Songs WHERE id = :id")
+    suspend fun delete(id: Uuid)
+
+    @Query("SELECT id FROM Songs WHERE releaseId = :id")
+    suspend fun releaseSongIds(id: Uuid): List<Uuid>
+
+    @Query("DELETE FROM Songs WHERE releaseId = :id")
+    suspend fun deleteReleaseSongs(id: Uuid)
+
     @Upsert(entity = SongEntity::class)
     suspend fun upsertFromServer(songs: List<SongInfo>)
 

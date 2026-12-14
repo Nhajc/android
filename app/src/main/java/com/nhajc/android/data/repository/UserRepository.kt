@@ -39,7 +39,8 @@ class UserRepository @Inject constructor(
     private val userApi: UserApi,
     private val session: SessionDataStore,
     private val database: AppDatabase,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val downloads: DownloadRepository
 ) {
     val isLoggedIn: Flow<Boolean> = session.tokens.map { tokens -> tokens != null }
 
@@ -90,6 +91,7 @@ class UserRepository @Inject constructor(
             Log.w(TAG, "Logout request failed, clearing tokens anyway", exception)
         }
 
+        downloads.clearForLogout()
         session.clearTokens()
     }
 
@@ -97,6 +99,7 @@ class UserRepository @Inject constructor(
         val previousUser = session.user.first()
 
         if (previousUser != null && previousUser.id != response.user.id) {
+            downloads.clearForLogout()
             database.clearAllTables()
         }
 

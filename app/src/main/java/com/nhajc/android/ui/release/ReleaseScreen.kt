@@ -128,7 +128,7 @@ internal fun ReleaseScreen(
                 },
                 actions = {
                     if (release != null) {
-                        ReleaseMenuButton()
+                        ReleaseMenuButton(uiState.songs)
                     }
                 }
             )
@@ -251,7 +251,7 @@ private fun ReleaseContent(
 }
 
 @Composable
-private fun ReleaseMenuButton() {
+private fun ReleaseMenuButton(songs: List<Song>) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
@@ -263,12 +263,7 @@ private fun ReleaseMenuButton() {
         }
 
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.download)) },
-                leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
-                // TODO: download the release (Media3 DownloadManager, downloads branch)
-                onClick = { expanded = false }
-            )
+            com.nhajc.android.ui.downloads.OfflineMenuItem(songs, { expanded = false })
         }
     }
 }

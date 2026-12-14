@@ -138,7 +138,11 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
         TopAppBar(
             title = {
                 Text(
-                    stringResource(state.page.title()),
+                    if (state.editingArtist != null || state.editingRelease != null || state.editingGenre != null) {
+                        stringResource(R.string.manage_edit_title, stringResource(state.page.title()))
+                    } else {
+                        stringResource(state.page.title())
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -170,6 +174,7 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
                 }
             )
         }
+        CatalogDialogs(state, onEvent)
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
@@ -348,6 +353,15 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
 
                         AdminPage.GENRES -> {
                             item {
+                                OutlinedTextField(
+                                    state.genreQuery,
+                                    { onEvent(AdminEvent.GenreQuery(it)) },
+                                    label = { Text(stringResource(R.string.manage_search_genres)) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                            item {
                                 Button(onClick = {
                                     onEvent(AdminEvent.Navigate(AdminPage.NEW_GENRE))
                                 }, modifier = Modifier.fillMaxWidth()) {
@@ -359,7 +373,20 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow
                                 ) {
-                                    Text(genre.name, Modifier.fillMaxWidth().padding(16.dp))
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text(genre.name)
+                                        CatalogActionRow(state.busy, { onEvent(AdminEvent.EditGenre(genre)) }, {
+                                            onEvent(
+                                                AdminEvent.Delete(
+                                                    com.nhajc.android.data.model.CatalogDeletion(
+                                                        "genre",
+                                                        genre.id,
+                                                        genre.name
+                                                    )
+                                                )
+                                            )
+                                        })
+                                    }
                                 }
                             }
                             if (state.loadingGenres) {
@@ -378,6 +405,14 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
 
                         AdminPage.NEW_ARTIST -> item {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (state.editingArtist != null) {
+                                    AsyncImage(
+                                        state.artist?.artist?.avatarUrl,
+                                        stringResource(R.string.manage_current_image),
+                                        Modifier.size(100.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
                                 AdminTextField(state.artistDraft.name, R.string.admin_name, state.busy, 255) {
                                     onEvent(AdminEvent.Field(AdminField.ARTIST_NAME, it))
                                 }
@@ -405,6 +440,14 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
 
                         AdminPage.NEW_RELEASE -> item {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (state.editingRelease != null) {
+                                    AsyncImage(
+                                        state.release?.release?.coverUrl,
+                                        stringResource(R.string.manage_current_image),
+                                        Modifier.size(100.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
                                 AdminTextField(state.releaseDraft.title, R.string.admin_title, state.busy, 255) {
                                     onEvent(AdminEvent.Field(AdminField.RELEASE_TITLE, it))
                                 }
@@ -538,6 +581,32 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
                                 state.artist?.let { detail ->
                                     item {
                                         CatalogCard(detail.artist.name, null, detail.artist.avatarUrl, artist = true)
+                                        CatalogActionRow(state.busy, { onEvent(AdminEvent.EditArtist) }, {
+                                            onEvent(
+                                                AdminEvent.Delete(
+                                                    com.nhajc.android.data.model.CatalogDeletion(
+                                                        "artist",
+                                                        detail.artist.id,
+                                                        detail.artist.name
+                                                    )
+                                                )
+                                            )
+                                        })
+                                        if (detail.artist.avatarUrl !=
+                                            null
+                                        ) {
+                                            TextButton(enabled = !state.busy, onClick = {
+                                                onEvent(
+                                                    AdminEvent.Delete(
+                                                        com.nhajc.android.data.model.CatalogDeletion(
+                                                            "avatar",
+                                                            detail.artist.id,
+                                                            detail.artist.name
+                                                        )
+                                                    )
+                                                )
+                                            }) { Text(stringResource(R.string.manage_remove_image)) }
+                                        }
                                     }
                                     item {
                                         Text(
@@ -564,7 +633,24 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
                                 item { AdminLoading() }
                             } else {
                                 state.release?.let { detail ->
-                                    item { ReleaseCard(detail.release) }
+                                    item {
+                                        ReleaseCard(detail.release)
+                                        if (state.songOrder ==
+                                            null
+                                        ) {
+                                            CatalogActionRow(state.busy, { onEvent(AdminEvent.EditRelease) }, {
+                                                onEvent(
+                                                    AdminEvent.Delete(
+                                                        com.nhajc.android.data.model.CatalogDeletion(
+                                                            "release",
+                                                            detail.release.id,
+                                                            detail.release.title
+                                                        )
+                                                    )
+                                                )
+                                            })
+                                        }
+                                    }
                                     if (state.songOrder == null) {
                                         item {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,6 +721,9 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
                                     } else {
                                         items(detail.songs, key = { "song:${it.id}" }) { song ->
                                             ListItem(
+                                                modifier = Modifier.clickable(enabled = !state.busy) {
+                                                    onEvent(AdminEvent.EditSong(song))
+                                                },
                                                 headlineContent = {
                                                     Text(song.title)
                                                 },
@@ -1111,7 +1200,8 @@ private fun ReleaseType.label() = when (this) {
     ReleaseType.UNKNOWN -> R.string.admin_unknown_type
 }
 
-private fun AdminError.message() = when (this) {
+internal fun AdminError.message() = when (this) {
+    AdminError.ARTIST_IN_USE -> R.string.manage_artist_in_use
     AdminError.INVALID_INPUT -> R.string.admin_invalid_input
     AdminError.INVALID_DATE -> R.string.admin_invalid_date
     AdminError.ARTISTS_REQUIRED -> R.string.admin_artists_required

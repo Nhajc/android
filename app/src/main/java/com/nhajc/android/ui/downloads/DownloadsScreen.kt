@@ -53,7 +53,8 @@ fun DownloadsScreen(onBack: () -> Unit, viewModel: DownloadsViewModel = hiltView
         onSearchOpen = viewModel::onSearchOpen,
         onSearchClose = viewModel::onSearchClose,
         onQueryChange = viewModel::onQueryChange,
-        onBack = onBack
+        onBack = onBack,
+        managementContent = { OfflinePanel() }
     )
 }
 
@@ -68,7 +69,8 @@ internal fun DownloadsScreen(
     onSearchClose: () -> Unit,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    managementContent: @Composable () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier,
@@ -98,6 +100,7 @@ internal fun DownloadsScreen(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
+            managementContent()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

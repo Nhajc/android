@@ -11,6 +11,9 @@ import kotlin.uuid.Uuid
 
 @Dao
 interface ArtistDao {
+    @Query("DELETE FROM Artists WHERE id = :id")
+    suspend fun delete(id: Uuid)
+
     @Upsert
     suspend fun upsert(artists: List<ArtistEntity>)
 

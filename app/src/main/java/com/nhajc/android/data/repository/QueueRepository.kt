@@ -14,6 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 @Singleton
 class QueueRepository @Inject constructor(
@@ -23,6 +24,8 @@ class QueueRepository @Inject constructor(
     private val queueDao = database.queueDao()
     private val songDao = database.songDao()
     private val artistDao = database.artistDao()
+
+    fun observeSongs() = queueDao.observeSongs().map { rows -> rows.map { it.asModel() } }
 
     suspend fun replace(songs: List<Song>) {
         val songInfos = mutableListOf<SongInfo>()

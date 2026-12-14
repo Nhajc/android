@@ -17,6 +17,23 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
+    @Query(
+        """
+        UPDATE Playlists SET downloadedAt = CASE
+          WHEN EXISTS (SELECT 1 FROM PlaylistSongs WHERE playlistId = Playlists.id)
+           AND NOT EXISTS (SELECT 1 FROM PlaylistSongs ps JOIN Songs s ON ps.songId = s.id
+                           WHERE ps.playlistId = Playlists.id AND s.downloadedAt IS NULL)
+          THEN (SELECT MAX(s.downloadedAt) FROM PlaylistSongs ps JOIN Songs s ON ps.songId = s.id
+                WHERE ps.playlistId = Playlists.id) ELSE NULL END
+    """
+    )
+    suspend fun syncDownloadedAt()
+
+    @Query(
+        "UPDATE Playlists SET title = :title, searchTitle = :searchTitle, isPrivate = :isPrivate, coverUrl = :coverUrl WHERE id = :id"
+    )
+    suspend fun updateDetails(id: Uuid, title: String, searchTitle: String, isPrivate: Boolean, coverUrl: String?)
+
     @Transaction
     @Query("SELECT * FROM Playlists WHERE id = :id")
     fun observe(id: Uuid): Flow<PlaylistWithOwner?>

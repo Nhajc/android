@@ -72,6 +72,7 @@ class ReleaseRepository @Inject constructor(
 
                 songDao.replaceArtists(song.id, songCredits)
             }
+            releaseDao.syncDownloadedAt()
         }
     }
 

@@ -82,6 +82,7 @@ fun PlaylistScreen(
             onBack()
         }
     }
+    LaunchedEffect(uiState.copiedId) { if (uiState.copiedId != null) onBack() }
 
     PlaylistScreen(
         uiState = uiState,
@@ -95,6 +96,16 @@ fun PlaylistScreen(
         onDeleteClick = viewModel::onDeleteClick,
         onDeleteDismiss = viewModel::onDeleteDismiss,
         onDeleteConfirm = viewModel::onDeleteConfirm,
+        onEditClick = viewModel::onEditClick,
+        onEditTitleChange = viewModel::onEditTitleChange,
+        onEditPrivacyChange = viewModel::onEditPrivacyChange,
+        onEditConfirm = viewModel::onEditConfirm,
+        onEditDismiss = viewModel::onEditDismiss,
+        onEditImage = viewModel::onEditImage,
+        onEditRemove = viewModel::onEditRemove,
+        onEditMove = viewModel::onEditMove,
+        onEditReload = viewModel::loadEditor,
+        onCopy = viewModel::onCopyClick,
         onErrorShown = viewModel::onErrorShown
     )
 }
@@ -113,8 +124,18 @@ internal fun PlaylistScreen(
     onDeleteClick: () -> Unit,
     onDeleteDismiss: () -> Unit,
     onDeleteConfirm: () -> Unit,
+    onEditClick: () -> Unit,
+    onEditTitleChange: (String) -> Unit,
+    onEditPrivacyChange: (Boolean) -> Unit,
+    onEditConfirm: () -> Unit,
+    onEditDismiss: () -> Unit,
     onErrorShown: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEditImage: (android.net.Uri?) -> Unit = {},
+    onEditRemove: (Uuid) -> Unit = {},
+    onEditMove: (Uuid, Uuid) -> Unit = { _, _ -> },
+    onEditReload: () -> Unit = {},
+    onCopy: () -> Unit = {}
 ) {
     val playlist = uiState.playlist
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,7 +165,13 @@ internal fun PlaylistScreen(
                 },
                 actions = {
                     if (playlist != null) {
-                        PlaylistMenuButton(isOwned = uiState.isOwned, onDeleteClick = onDeleteClick)
+                        PlaylistMenuButton(
+                            isOwned = uiState.isOwned,
+                            onEditClick = onEditClick,
+                            onCopy = onCopy,
+                            songs = uiState.songs,
+                            onDeleteClick = onDeleteClick
+                        )
                     }
                 }
             )
@@ -195,6 +222,21 @@ internal fun PlaylistScreen(
             isDeleting = uiState.isDeleting,
             onConfirm = onDeleteConfirm,
             onDismiss = onDeleteDismiss
+        )
+    }
+
+    if (uiState.isEditOpen && uiState.isOwned && playlist != null) {
+        EditPlaylistDialog(
+            title = uiState.editTitle,
+            isPrivate = uiState.editIsPrivate,
+            isSaving = uiState.isSavingEdit,
+            error = uiState.editError,
+            onTitleChange = onEditTitleChange,
+            onPrivacyChange = onEditPrivacyChange,
+            onSave = onEditConfirm,
+            onDismiss = onEditDismiss,
+            advanced = true, draft = uiState.editDraft, loading = uiState.loadingEdit,
+            onImage = onEditImage, onRemove = onEditRemove, onMove = onEditMove, onReload = onEditReload
         )
     }
 
@@ -303,7 +345,13 @@ private fun OwnerLine(owner: UserSummary, isPrivate: Boolean) {
 }
 
 @Composable
-private fun PlaylistMenuButton(isOwned: Boolean, onDeleteClick: () -> Unit) {
+private fun PlaylistMenuButton(
+    isOwned: Boolean,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onCopy: () -> Unit,
+    songs: List<Song>
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
@@ -315,19 +363,20 @@ private fun PlaylistMenuButton(isOwned: Boolean, onDeleteClick: () -> Unit) {
         }
 
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.download)) },
-                leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
-                // TODO: download the playlist (Media3 DownloadManager, downloads branch)
-                onClick = { expanded = false }
-            )
+            DropdownMenuItem(text = { Text(stringResource(R.string.playlist_save_copy)) }, onClick = {
+                expanded = false
+                onCopy()
+            })
+            com.nhajc.android.ui.downloads.OfflineMenuItem(songs, { expanded = false })
 
             if (isOwned) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.edit_playlist)) },
                     leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                    // TODO: edit mode with #29 (feat/playlist-edit)
-                    onClick = { expanded = false }
+                    onClick = {
+                        expanded = false
+                        onEditClick()
+                    }
                 )
 
                 DropdownMenuItem(
@@ -404,6 +453,11 @@ private fun PlaylistScreenPreview() {
             onDeleteClick = {},
             onDeleteDismiss = {},
             onDeleteConfirm = {},
+            onEditClick = {},
+            onEditTitleChange = {},
+            onEditPrivacyChange = {},
+            onEditConfirm = {},
+            onEditDismiss = {},
             onErrorShown = {}
         )
     }

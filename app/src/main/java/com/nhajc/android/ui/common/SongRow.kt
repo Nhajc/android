@@ -73,7 +73,8 @@ fun SongRow(
                     isFavorite = song.isFavorite,
                     isFavoriteEnabled = true,
                     onFavoriteClick = onFavoriteClick,
-                    onAddToPlaylistClick = onAddToPlaylistClick
+                    onAddToPlaylistClick = onAddToPlaylistClick,
+                    song = song
                 )
             }
         }

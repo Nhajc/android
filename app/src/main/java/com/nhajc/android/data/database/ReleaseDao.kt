@@ -16,6 +16,19 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ReleaseDao {
+    @Query(
+        """
+        UPDATE Releases SET downloadedAt = CASE
+          WHEN EXISTS (SELECT 1 FROM Songs WHERE releaseId = Releases.id)
+           AND NOT EXISTS (SELECT 1 FROM Songs WHERE releaseId = Releases.id AND downloadedAt IS NULL)
+          THEN (SELECT MAX(downloadedAt) FROM Songs WHERE releaseId = Releases.id) ELSE NULL END
+    """
+    )
+    suspend fun syncDownloadedAt()
+
+    @Query("DELETE FROM Releases WHERE id = :id")
+    suspend fun delete(id: Uuid)
+
     @Transaction
     @Query("SELECT * FROM Releases WHERE id = :id")
     fun observe(id: Uuid): Flow<ReleaseWithArtists?>

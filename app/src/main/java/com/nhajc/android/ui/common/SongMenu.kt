@@ -24,7 +24,8 @@ fun SongMenuButton(
     isFavorite: Boolean,
     isFavoriteEnabled: Boolean,
     onFavoriteClick: () -> Unit,
-    onAddToPlaylistClick: () -> Unit
+    onAddToPlaylistClick: () -> Unit,
+    song: com.nhajc.android.data.model.Song? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -64,12 +65,7 @@ fun SongMenuButton(
                 }
             )
 
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.download)) },
-                leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
-                // TODO: download the song (Media3 DownloadManager, downloads branch)
-                onClick = { expanded = false }
-            )
+            com.nhajc.android.ui.downloads.OfflineMenuItem(listOfNotNull(song), { expanded = false }, single = true)
         }
     }
 }

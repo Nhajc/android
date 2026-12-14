@@ -12,6 +12,9 @@ data class UploadSongRequest(val trackNumber: Int, val title: String)
 data class ReorderSongsRequest(val songIds: List<Uuid>)
 
 @Serializable
+data class UpdateSongRequest(val title: String, val description: String?, val artistIds: List<Uuid>)
+
+@Serializable
 data class StagedSongResponse(val id: Uuid, val durationSeconds: Int, val expiresAt: Instant)
 
 @Serializable

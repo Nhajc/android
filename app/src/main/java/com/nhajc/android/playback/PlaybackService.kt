@@ -7,7 +7,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaLibraryService
@@ -26,19 +25,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
 class PlaybackService : MediaLibraryService() {
     @Inject
-    lateinit var okHttpClient: OkHttpClient
-
-    @Inject
     lateinit var queueRepository: QueueRepository
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject lateinit var downloads: com.nhajc.android.data.repository.DownloadRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -52,7 +49,7 @@ class PlaybackService : MediaLibraryService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val mediaSourceFactory = DefaultMediaSourceFactory(OkHttpDataSource.Factory(okHttpClient))
+        val mediaSourceFactory = DefaultMediaSourceFactory(downloads.playbackDataSource)
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -134,13 +131,17 @@ class PlaybackService : MediaLibraryService() {
                 if (saved.songs.isEmpty()) {
                     future.setException(IllegalStateException("No saved queue"))
                 } else {
-                    val items = saved.songs.map { it.asMediaItem(quality) }
+                    val items = downloads.mediaItems(saved.songs, quality)
+                    if (items.isEmpty()) {
+                        future.setException(IllegalStateException("Sign in to resume playback"))
+                        return@launch
+                    }
 
                     future.set(
                         MediaItemsWithStartPosition(
                             items,
-                            saved.position.index,
-                            saved.position.positionMs
+                            saved.position.index.coerceIn(items.indices),
+                            saved.position.positionMs.coerceAtLeast(0)
                         )
                     )
                 }
