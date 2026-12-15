@@ -165,6 +165,8 @@ class LibraryRepository @Inject constructor(private val libraryApi: LibraryApi, 
                 songDao.replaceArtists(song.id, credits)
             }
 
+            releaseDao.clearUnsavedDownloads()
+            playlistDao.clearUnsavedDownloads()
             libraryDao.deleteUnused()
         }
     }
