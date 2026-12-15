@@ -17,6 +17,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
+    @Query(
+        "UPDATE Playlists SET title = :title, searchTitle = :searchTitle, isPrivate = :isPrivate, coverUrl = :coverUrl WHERE id = :id"
+    )
+    suspend fun updateDetails(id: Uuid, title: String, searchTitle: String, isPrivate: Boolean, coverUrl: String?)
+
     @Transaction
     @Query("SELECT * FROM Playlists WHERE id = :id")
     fun observe(id: Uuid): Flow<PlaylistWithOwner?>

@@ -14,6 +14,14 @@ data class PlaylistUiState(
     val isDeleteOpen: Boolean = false,
     val isDeleting: Boolean = false,
     val isDeleted: Boolean = false,
+    val isEditOpen: Boolean = false,
+    val editTitle: String = "",
+    val editIsPrivate: Boolean = false,
+    val isSavingEdit: Boolean = false,
+    val editError: AppError? = null,
+    val editDraft: com.nhajc.android.data.model.PlaylistEdit? = null,
+    val loadingEdit: Boolean = false,
+    val copiedId: kotlin.uuid.Uuid? = null,
     val error: AppError? = null
 ) {
     val canDownload: Boolean

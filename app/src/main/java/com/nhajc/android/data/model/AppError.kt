@@ -7,6 +7,8 @@ enum class AppError {
     INVALID_AVATAR,
     PLAYLIST_LIMIT,
     PLAYLIST_FULL,
+    FORBIDDEN,
+    CONFLICT,
     NOT_FOUND,
     SESSION_ENDED,
     NETWORK,

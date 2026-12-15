@@ -35,6 +35,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("nhajc.testInstall").orNull == "true") {
+                applicationIdSuffix = ".featuretest"
+            }
+        }
         release {
             optimization {
                 enable = true

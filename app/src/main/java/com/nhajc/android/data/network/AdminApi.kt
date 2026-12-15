@@ -24,6 +24,54 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface AdminApi {
+    @Multipart
+    @PUT("admin/artists/{id}")
+    suspend fun updateArtist(
+        @Path("id") id: Uuid,
+        @Part("data") request: ArtistRequest,
+        @Part avatar: MultipartBody.Part?
+    )
+
+    @DELETE("admin/artists/{id}/avatar")
+    suspend fun deleteArtistAvatar(@Path("id") id: Uuid)
+
+    @DELETE("admin/artists/{id}")
+    suspend fun deleteArtist(@Path("id") id: Uuid)
+
+    @Multipart
+    @PUT("admin/releases/{id}")
+    suspend fun updateRelease(
+        @Path("id") id: Uuid,
+        @Part("data") request: ReleaseRequest,
+        @Part cover: MultipartBody.Part?
+    )
+
+    @DELETE("admin/releases/{id}")
+    suspend fun deleteRelease(@Path("id") id: Uuid)
+
+    @PUT("admin/releases/{id}/songs/{songId}")
+    suspend fun updateSong(
+        @Path("id") id: Uuid,
+        @Path("songId") songId: Uuid,
+        @Body request: com.nhajc.android.data.network.model.UpdateSongRequest
+    )
+
+    @DELETE("admin/releases/{id}/songs/{songId}")
+    suspend fun deleteSong(@Path("id") id: Uuid, @Path("songId") songId: Uuid)
+
+    @PUT("admin/genres/{id}")
+    suspend fun updateGenre(@Path("id") id: Uuid, @Body request: GenreRequest)
+
+    @DELETE("admin/genres/{id}")
+    suspend fun deleteGenre(@Path("id") id: Uuid)
+
+    @GET("admin/genres")
+    suspend fun listGenres(
+        @Query("q") query: String?,
+        @Query("page") page: Int,
+        @Query("size") size: Int = 100
+    ): PageResponse<com.nhajc.android.data.network.model.GenreResponse>
+
     @GET("admin/artists")
     suspend fun listArtists(
         @Query("q") query: String?,

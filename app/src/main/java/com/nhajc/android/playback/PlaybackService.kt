@@ -17,6 +17,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.QueuePosition
 import com.nhajc.android.data.repository.QueueRepository
 import com.nhajc.android.data.repository.SettingsRepository
@@ -44,6 +45,9 @@ class PlaybackService : MediaLibraryService() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var sessionDataStore: SessionDataStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -138,6 +142,11 @@ class PlaybackService : MediaLibraryService() {
             val future = SettableFuture.create<MediaItemsWithStartPosition>()
 
             scope.launch {
+                if (sessionDataStore.tokens.first() == null) {
+                    future.setException(IllegalStateException("Sign in to resume playback"))
+                    return@launch
+                }
+
                 val saved = queueRepository.saved()
                 val quality = settingsRepository.audioQuality.first()
 
@@ -149,8 +158,8 @@ class PlaybackService : MediaLibraryService() {
                     future.set(
                         MediaItemsWithStartPosition(
                             items,
-                            saved.position.index,
-                            saved.position.positionMs
+                            saved.position.index.coerceIn(items.indices),
+                            saved.position.positionMs.coerceAtLeast(0)
                         )
                     )
                 }

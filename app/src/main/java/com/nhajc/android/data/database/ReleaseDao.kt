@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ReleaseDao {
+    @Query("DELETE FROM Releases WHERE id = :id")
+    suspend fun delete(id: Uuid)
+
     @Transaction
     @Query("SELECT * FROM Releases WHERE id = :id")
     fun observe(id: Uuid): Flow<ReleaseWithArtists?>

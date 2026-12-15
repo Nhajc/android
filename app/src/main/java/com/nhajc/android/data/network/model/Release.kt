@@ -40,5 +40,6 @@ data class ReleaseResponse(
     val songCount: Int,
     val artists: List<ArtistSummaryResponse>,
     val lastActivityAt: Instant?,
-    val songs: List<SongSummaryResponse>
+    val songs: List<SongSummaryResponse>,
+    val genreIds: List<Uuid> = emptyList()
 )

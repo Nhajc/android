@@ -47,7 +47,7 @@ internal fun PlayerSheet(player: Player, selectedTab: PlayerTab, onTabSelect: (P
 
         when (selectedTab) {
             PlayerTab.UP_NEXT -> UpNext(player)
-            PlayerTab.COMMENTS -> Comments()
+            PlayerTab.COMMENTS -> CommentsRoute(player)
         }
     }
 }
@@ -71,19 +71,6 @@ private fun UpNext(player: Player) {
             )
         }
     }
-}
-
-@Composable
-private fun Comments() {
-    // TODO: load, post and delete comments (#32–36) in the comments branch
-    Text(
-        text = stringResource(R.string.comments_coming_soon),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center
-    )
 }
 
 @StringRes
