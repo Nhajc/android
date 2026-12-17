@@ -5,9 +5,9 @@ import com.nhajc.android.data.network.model.GenreRequest
 import com.nhajc.android.data.network.model.IdResponse
 import com.nhajc.android.data.network.model.ReleaseRequest
 import com.nhajc.android.data.network.model.ReorderSongsRequest
-import com.nhajc.android.data.network.model.SaveUploadedSongsRequest
-import com.nhajc.android.data.network.model.StagedSongResponse
-import com.nhajc.android.data.network.model.UploadSongRequest
+import com.nhajc.android.data.network.model.SongRequest
+import com.nhajc.android.data.network.model.SongUploadResponse
+import com.nhajc.android.data.network.model.SongUploadsRequest
 import kotlin.uuid.Uuid
 import okhttp3.MultipartBody
 import retrofit2.http.Body
@@ -27,9 +27,6 @@ interface AdminApi {
         @Part avatar: MultipartBody.Part?
     )
 
-    @DELETE("admin/artists/{id}/avatar")
-    suspend fun deleteArtistAvatar(@Path("id") id: Uuid)
-
     @DELETE("admin/artists/{id}")
     suspend fun deleteArtist(@Path("id") id: Uuid)
 
@@ -44,15 +41,11 @@ interface AdminApi {
     @DELETE("admin/releases/{id}")
     suspend fun deleteRelease(@Path("id") id: Uuid)
 
-    @PUT("admin/releases/{id}/songs/{songId}")
-    suspend fun updateSong(
-        @Path("id") id: Uuid,
-        @Path("songId") songId: Uuid,
-        @Body request: com.nhajc.android.data.network.model.UpdateSongRequest
-    )
+    @PUT("admin/releases/{releaseId}/songs/{songId}")
+    suspend fun updateSong(@Path("releaseId") releaseId: Uuid, @Path("songId") songId: Uuid, @Body request: SongRequest)
 
-    @DELETE("admin/releases/{id}/songs/{songId}")
-    suspend fun deleteSong(@Path("id") id: Uuid, @Path("songId") songId: Uuid)
+    @DELETE("admin/releases/{releaseId}/songs/{songId}")
+    suspend fun deleteSong(@Path("releaseId") releaseId: Uuid, @Path("songId") songId: Uuid)
 
     @PUT("admin/genres/{id}")
     suspend fun updateGenre(@Path("id") id: Uuid, @Body request: GenreRequest)
@@ -71,24 +64,16 @@ interface AdminApi {
     @POST("admin/releases")
     suspend fun createRelease(@Part("data") request: ReleaseRequest, @Part cover: MultipartBody.Part?): IdResponse
 
-    @PUT("admin/releases/{id}/songs/order")
-    suspend fun reorderSongs(@Path("id") id: Uuid, @Body request: ReorderSongsRequest)
+    @PUT("admin/releases/{releaseId}/songs/order")
+    suspend fun reorderSongs(@Path("releaseId") releaseId: Uuid, @Body request: ReorderSongsRequest)
 
     @Multipart
-    @POST("admin/releases/{id}/songs")
-    suspend fun uploadSong(
-        @Path("id") releaseId: Uuid,
-        @Part("data") request: UploadSongRequest,
-        @Part audio: MultipartBody.Part
-    ): IdResponse
+    @POST("admin/releases/{releaseId}/song-uploads")
+    suspend fun stageSong(@Path("releaseId") releaseId: Uuid, @Part audio: MultipartBody.Part): SongUploadResponse
 
-    @Multipart
-    @POST("admin/releases/{id}/song-uploads")
-    suspend fun stageSong(@Path("id") releaseId: Uuid, @Part audio: MultipartBody.Part): StagedSongResponse
+    @PUT("admin/releases/{releaseId}/song-uploads")
+    suspend fun saveUploads(@Path("releaseId") releaseId: Uuid, @Body request: SongUploadsRequest)
 
-    @PUT("admin/releases/{id}/song-uploads")
-    suspend fun saveUploads(@Path("id") releaseId: Uuid, @Body request: SaveUploadedSongsRequest)
-
-    @DELETE("admin/releases/{id}/song-uploads/{uploadId}")
-    suspend fun discardUpload(@Path("id") releaseId: Uuid, @Path("uploadId") uploadId: Uuid)
+    @DELETE("admin/releases/{releaseId}/song-uploads/{uploadId}")
+    suspend fun discardUpload(@Path("releaseId") releaseId: Uuid, @Path("uploadId") uploadId: Uuid)
 }

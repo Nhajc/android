@@ -6,22 +6,19 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class UploadSongRequest(val trackNumber: Int, val title: String)
-
-@Serializable
 data class ReorderSongsRequest(val songIds: List<Uuid>)
 
 @Serializable
-data class UpdateSongRequest(val title: String, val description: String?, val artistIds: List<Uuid>)
+data class SongRequest(val title: String, val description: String?, val artistIds: List<Uuid>)
 
 @Serializable
-data class StagedSongResponse(val id: Uuid, val durationSeconds: Int, val expiresAt: Instant)
+data class SongUploadResponse(val id: Uuid, val durationSeconds: Int, val expiresAt: Instant)
 
 @Serializable
 data class UploadedSongDetails(val id: Uuid, val title: String, val description: String?, val artistIds: List<Uuid>)
 
 @Serializable
-data class SaveUploadedSongsRequest(val songs: List<UploadedSongDetails>, val songIds: List<Uuid>)
+data class SongUploadsRequest(val songs: List<UploadedSongDetails>, val songIds: List<Uuid>)
 
 @Serializable
 data class SongSummaryResponse(

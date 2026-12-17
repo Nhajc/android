@@ -254,8 +254,6 @@
     <string name="admin_invalid_date">Enter a valid date in YYYY-MM-DD format.</string>
     <string name="admin_artists_required">Select at least one artist.</string>
     <string name="admin_too_many_selections">Choose no more than 20 artists or 20 genres.</string>
-    <string name="admin_invalid_track">Enter a track number of 1 or higher.</string>
-    <string name="admin_track_exists">That track number is already used in this release.</string>
     <string name="admin_genre_exists">A genre with this name already exists.</string>
     <string name="admin_invalid_audio">Choose a valid FLAC file.</string>
     <string name="admin_image_too_large">Choose an image up to 5 MiB.</string>
@@ -284,14 +282,12 @@
     <string name="manage_edit">Edit</string>
     <string name="manage_delete">Delete</string>
     <string name="manage_save">Save changes</string>
-    <string name="manage_remove_image">Remove photo</string>
     <string name="manage_edit_title">Edit %1$s</string>
     <string name="manage_delete_title">Delete %1$s?</string>
     <string name="manage_delete_release">This also deletes its songs, comments and saved links. This cannot be undone.</string>
     <string name="manage_delete_song">This removes the song from playlists and favorites, and deletes its comments. This cannot be undone.</string>
     <string name="manage_delete_artist">Artists still credited on releases or songs cannot be deleted.</string>
     <string name="manage_delete_genre">The genre will be removed from releases. Releases and songs will remain.</string>
-    <string name="manage_delete_avatar">The photo will be removed. The artist will remain.</string>
     <string name="manage_artist_in_use">This artist is credited on a release or song. Remove or replace those credits first.</string>
     <string name="manage_description">Description (optional, up to 4000 characters)</string>
     <string name="manage_search_genres">Search genres</string>

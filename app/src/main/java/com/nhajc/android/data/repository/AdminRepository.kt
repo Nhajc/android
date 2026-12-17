@@ -17,7 +17,6 @@ import com.nhajc.android.data.model.AdminSong
 import com.nhajc.android.data.model.AdminValidation
 import com.nhajc.android.data.model.ArtistDraft
 import com.nhajc.android.data.model.ReleaseDraft
-import com.nhajc.android.data.model.SongDraft
 import com.nhajc.android.data.model.UploadQueueItem
 import com.nhajc.android.data.network.AdminApi
 import com.nhajc.android.data.network.ArtistApi
@@ -29,10 +28,9 @@ import com.nhajc.android.data.network.model.GenreRequest
 import com.nhajc.android.data.network.model.ReleaseRequest
 import com.nhajc.android.data.network.model.ReleaseSummaryResponse
 import com.nhajc.android.data.network.model.ReorderSongsRequest
-import com.nhajc.android.data.network.model.UpdateSongRequest
-import com.nhajc.android.data.network.model.StagedSongResponse
-import com.nhajc.android.data.network.model.SaveUploadedSongsRequest
-import com.nhajc.android.data.network.model.UploadSongRequest
+import com.nhajc.android.data.network.model.SongRequest
+import com.nhajc.android.data.network.model.SongUploadResponse
+import com.nhajc.android.data.network.model.SongUploadsRequest
 import com.nhajc.android.data.network.model.UploadedSongDetails
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -111,7 +109,7 @@ class AdminRepository @Inject constructor(
         file: AdminFile,
         progress: (Float?) -> Unit,
         processing: () -> Unit
-    ): StagedSongResponse = adminCall {
+    ): SongUploadResponse = adminCall {
         admin.stageSong(id, file.part(AUDIO_LIMIT, progress, processing))
     }
 
@@ -124,8 +122,6 @@ class AdminRepository @Inject constructor(
         AdminValidation.name(draft.name)?.let { throw AdminException(it) }
         admin.updateArtist(id, ArtistRequest(draft.name.trim()), draft.image?.part(IMAGE_LIMIT))
     }
-
-    suspend fun deleteArtistAvatar(id: Uuid) = adminCall { admin.deleteArtistAvatar(id) }
 
     suspend fun updateRelease(id: Uuid, draft: ReleaseDraft) = adminCall {
         AdminValidation.release(draft)?.let { throw AdminException(it) }
@@ -155,7 +151,7 @@ class AdminRepository @Inject constructor(
             admin.updateSong(
                 releaseId,
                 id,
-                UpdateSongRequest(
+                SongRequest(
                     title.trim(),
                     description.trim().takeIf(String::isNotEmpty),
                     credits.map {
@@ -193,8 +189,6 @@ class AdminRepository @Inject constructor(
                     database.artistDao().delete(id)
                 }
 
-                "avatar" -> admin.deleteArtistAvatar(id)
-
                 "genre" -> admin.deleteGenre(id)
 
                 "song" -> {
@@ -222,7 +216,7 @@ class AdminRepository @Inject constructor(
         adminCall(AdminError.ORDER_CHANGED) {
             admin.saveUploads(
                 id,
-                SaveUploadedSongsRequest(
+                SongUploadsRequest(
                     uploads.map {
                         UploadedSongDetails(
                             requireNotNull(it.uploadedId),
@@ -286,17 +280,6 @@ class AdminRepository @Inject constructor(
             draft.artists
         )
     }
-
-    suspend fun uploadSong(id: Uuid, draft: SongDraft, onProgress: (Float?) -> Unit, onProcessing: () -> Unit): Unit =
-        adminCall(AdminError.TRACK_EXISTS) {
-            AdminValidation.song(draft, emptySet())?.let { throw AdminException(it) }
-            admin.uploadSong(
-                id,
-                UploadSongRequest(draft.trackNumber.trim().toInt(), draft.title.trim()),
-                requireNotNull(draft.audio).part(AUDIO_LIMIT, onProgress, onProcessing)
-            )
-            Unit
-        }
 
     suspend fun inspectFile(uri: Uri, image: Boolean): AdminFile = withContext(Dispatchers.IO) {
         try {

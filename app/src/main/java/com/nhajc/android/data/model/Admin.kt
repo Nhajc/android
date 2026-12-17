@@ -23,8 +23,6 @@ enum class AdminError {
     INVALID_DATE,
     ARTISTS_REQUIRED,
     TOO_MANY_SELECTIONS,
-    INVALID_TRACK,
-    TRACK_EXISTS,
     GENRE_EXISTS,
     INVALID_IMAGE,
     INVALID_AUDIO,
@@ -95,8 +93,6 @@ data class ReleaseDraft(
     val genreIds: Set<Uuid> = emptySet(),
     val image: AdminFile? = null
 )
-
-data class SongDraft(val title: String = "", val trackNumber: String = "", val audio: AdminFile? = null)
 
 data class AdminUiState(
     val editingArtist: Uuid? = null,
@@ -175,15 +171,6 @@ object AdminValidation {
         }
         if (draft.artists.isEmpty()) return AdminError.ARTISTS_REQUIRED
         if (draft.artists.size > 20 || draft.genreIds.size > 20) return AdminError.TOO_MANY_SELECTIONS
-        return null
-    }
-
-    fun song(draft: SongDraft, takenTracks: Set<Int>): AdminError? {
-        name(draft.title)?.let { return it }
-        val track = draft.trackNumber.trim().toIntOrNull() ?: return AdminError.INVALID_TRACK
-        if (track < 1) return AdminError.INVALID_TRACK
-        if (track in takenTracks) return AdminError.TRACK_EXISTS
-        if (draft.audio == null) return AdminError.INVALID_AUDIO
         return null
     }
 }

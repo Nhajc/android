@@ -126,7 +126,6 @@ internal fun CatalogDialogs(state: AdminUiState, onEvent: (AdminEvent) -> Unit) 
             "release" -> R.string.manage_delete_release
             "song" -> R.string.manage_delete_song
             "genre" -> R.string.manage_delete_genre
-            "avatar" -> R.string.manage_delete_avatar
             else -> R.string.manage_delete_artist
         }
         AlertDialog(

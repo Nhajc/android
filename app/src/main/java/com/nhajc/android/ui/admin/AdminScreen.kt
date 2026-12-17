@@ -592,21 +592,6 @@ internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onB
                                                 )
                                             )
                                         })
-                                        if (detail.artist.avatarUrl !=
-                                            null
-                                        ) {
-                                            TextButton(enabled = !state.busy, onClick = {
-                                                onEvent(
-                                                    AdminEvent.Delete(
-                                                        com.nhajc.android.data.model.CatalogDeletion(
-                                                            "avatar",
-                                                            detail.artist.id,
-                                                            detail.artist.name
-                                                        )
-                                                    )
-                                                )
-                                            }) { Text(stringResource(R.string.manage_remove_image)) }
-                                        }
                                     }
                                     item {
                                         Text(
@@ -1206,8 +1191,6 @@ internal fun AdminError.message() = when (this) {
     AdminError.INVALID_DATE -> R.string.admin_invalid_date
     AdminError.ARTISTS_REQUIRED -> R.string.admin_artists_required
     AdminError.TOO_MANY_SELECTIONS -> R.string.admin_too_many_selections
-    AdminError.INVALID_TRACK -> R.string.admin_invalid_track
-    AdminError.TRACK_EXISTS -> R.string.admin_track_exists
     AdminError.GENRE_EXISTS -> R.string.admin_genre_exists
     AdminError.INVALID_IMAGE -> R.string.error_invalid_avatar
     AdminError.INVALID_AUDIO -> R.string.admin_invalid_audio

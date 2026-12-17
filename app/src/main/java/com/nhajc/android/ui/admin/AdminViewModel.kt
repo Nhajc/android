@@ -879,12 +879,6 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                     loadGenres(0)
                 }
 
-                "avatar" -> {
-                    repository.refreshArtistCache(target.id)
-                    val updated = repository.getArtist(target.id)
-                    mutableState.update { it.copy(artist = updated) }
-                }
-
                 "song" -> snapshot.release?.release?.id?.let { id ->
                     repository.refreshReleaseCache(id)
                     val updated = repository.getRelease(id)
