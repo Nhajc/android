@@ -31,7 +31,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     private val downloadQualityKey = stringPreferencesKey("download_quality")
     private val themeModeKey = stringPreferencesKey("theme_mode")
     private val libraryTabKey = stringPreferencesKey("library_tab")
-    private val libraryViewKey = stringPreferencesKey("library_view")
+    private val legacyLibraryViewKey = stringPreferencesKey("library_view")
+    private val libraryViewKeys = LibraryTab.entries.associateWith {
+        stringPreferencesKey("library_view_${it.name.lowercase()}")
+    }
+    private val downloadViewKey = stringPreferencesKey("download_view")
     private val releaseSortKey = stringPreferencesKey("release_sort")
     private val playlistSortKey = stringPreferencesKey("playlist_sort")
     private val artistSortKey = stringPreferencesKey("artist_sort")
@@ -65,10 +69,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     val librarySettings: Flow<LibrarySettings> = preferences.map { values ->
         val defaults = LibrarySettings()
+        val legacyView = values.enumValue(legacyLibraryViewKey, LibraryView.LIST)
 
         LibrarySettings(
             tab = values.enumValue(libraryTabKey, defaults.tab),
-            view = values.enumValue(libraryViewKey, defaults.view),
+            views = libraryViewKeys.mapValues { (_, key) -> values.enumValue(key, legacyView) },
+            downloadView = values.enumValue(downloadViewKey, legacyView),
             releaseSort = values.enumValue(releaseSortKey, defaults.releaseSort),
             playlistSort = values.enumValue(playlistSortKey, defaults.playlistSort),
             artistSort = values.enumValue(artistSortKey, defaults.artistSort),
@@ -105,7 +111,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setLibraryTab(tab: LibraryTab) = save(libraryTabKey, tab)
 
-    suspend fun setLibraryView(view: LibraryView) = save(libraryViewKey, view)
+    suspend fun setLibraryView(tab: LibraryTab, view: LibraryView) = save(libraryViewKeys.getValue(tab), view)
+
+    suspend fun setDownloadView(view: LibraryView) = save(downloadViewKey, view)
 
     suspend fun setReleaseSort(sort: LibrarySort) = save(releaseSortKey, sort)
 

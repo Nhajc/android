@@ -120,10 +120,10 @@ class LibraryViewModel @Inject constructor(
 
     fun onViewChange() {
         val views = LibraryView.entries
-        val current = uiState.value.settings.view
-        val next = views[(current.ordinal + 1) % views.size]
+        val settings = uiState.value.settings
+        val next = views[(settings.view.ordinal + 1) % views.size]
 
-        viewModelScope.launch { settingsRepository.setLibraryView(next) }
+        viewModelScope.launch { settingsRepository.setLibraryView(settings.tab, next) }
     }
 
     fun onSearchOpen() {
