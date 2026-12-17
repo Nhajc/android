@@ -67,7 +67,16 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
                     state.draft,
                     viewModel::draft,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.comments_write)) },
+                    placeholder = if (state.replyTo == null) {
+                        { Text(stringResource(R.string.comments_write)) }
+                    } else {
+                        null
+                    },
+                    label = if (state.replyTo != null) {
+                        { Text(stringResource(R.string.comments_write_reply)) }
+                    } else {
+                        null
+                    },
                     enabled = !state.busy,
                     isError = state.draft.length > 2000
                 )
@@ -88,28 +97,30 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
             items(state.items, key = { it.id.toString() }) { comment ->
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        CommentContent(
-                            comment,
-                            state.actorId == comment.user.id || state.isAdmin,
-                            !state.busy,
-                            { viewModel.askDelete(comment) }
-                        )
-                        TextButton(enabled = !state.busy, onClick = { viewModel.reply(comment) }) {
-                            Text(stringResource(R.string.comments_reply))
-                        }
-                        if (comment.replyCount > 0 && !comment.repliesLoaded) {
-                            TextButton(enabled = !comment.loadingReplies, onClick = { viewModel.replies(comment.id) }) {
-                                Text(stringResource(R.string.comments_replies, comment.replyCount))
+                        CommentContent(comment)
+                        Row {
+                            if (comment.replyCount > 0 && !comment.repliesLoaded) {
+                                TextButton(
+                                    enabled = !comment.loadingReplies,
+                                    onClick = { viewModel.replies(comment.id) }
+                                ) {
+                                    Text(stringResource(R.string.comments_replies))
+                                }
+                            }
+                            TextButton(enabled = !state.busy, onClick = { viewModel.reply(comment) }) {
+                                Text(stringResource(R.string.comments_reply))
+                            }
+                            if (state.actorId == comment.user.id || state.isAdmin) {
+                                DeleteCommentButton(!state.busy) { viewModel.askDelete(comment) }
                             }
                         }
                         comment.replies.forEach { reply ->
                             Column(Modifier.padding(start = 20.dp, top = 8.dp)) {
-                                CommentContent(
-                                    reply,
-                                    state.actorId == reply.user.id || state.isAdmin,
-                                    !state.busy,
-                                    { viewModel.askDelete(reply) }
-                                )
+                                CommentContent(reply) {
+                                    if (state.actorId == reply.user.id || state.isAdmin) {
+                                        DeleteCommentButton(!state.busy) { viewModel.askDelete(reply) }
+                                    }
+                                }
                             }
                         }
                         if (comment.hasMoreReplies) {
@@ -161,7 +172,7 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
 }
 
 @Composable
-private fun CommentContent(item: CommentItem, canDelete: Boolean, enabled: Boolean, onDelete: () -> Unit) {
+private fun CommentContent(item: CommentItem, trailingContent: @Composable () -> Unit = {}) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CoverImage(item.user.avatarUrl, Icons.Outlined.Person, Modifier.size(32.dp))
         Column(Modifier.weight(1f)) {
@@ -169,10 +180,13 @@ private fun CommentContent(item: CommentItem, canDelete: Boolean, enabled: Boole
             Text(item.time.replace('T', ' ').take(16) + " UTC", style = MaterialTheme.typography.labelSmall)
             Text(item.content)
         }
-        if (canDelete) {
-            TextButton(enabled = enabled, onClick = onDelete) {
-                Text(stringResource(R.string.manage_delete))
-            }
-        }
+        trailingContent()
+    }
+}
+
+@Composable
+private fun DeleteCommentButton(enabled: Boolean, onDelete: () -> Unit) {
+    TextButton(enabled = enabled, onClick = onDelete) {
+        Text(stringResource(R.string.manage_delete))
     }
 }
