@@ -1,105 +1,75 @@
-# Kiểm tra 7 nhóm chức năng
+# Feature verification checklist
 
-## Chuẩn bị
+## Setup
 
-1. Chạy backend hiện tại để Flyway áp dụng `V13__playlist_revision.sql`. Không sửa checksum migration đã chạy.
-2. Chạy PostgreSQL, MinIO và server; tài khoản quản trị phải có role `ADMIN`.
-3. Nối máy ảo với API và media (chạy lại sau mỗi lần khởi động máy ảo):
+Run the current backend with PostgreSQL and MinIO. Flyway applies
+`V14__library_sync.sql`. Sign in with an admin account for catalog edits.
+For USB port forwarding and APK installation, see [the Android README](../README.md).
 
-```powershell
-adb reverse tcp:8080 tcp:8080
-adb reverse tcp:9000 tcp:9000
-.\gradlew.bat :app:installDebug
-```
+## 1. Artists
 
-Nếu `adb` chưa có trong PATH, dùng đường dẫn `<Android SDK>/platform-tools/adb.exe`.
+Open Admin → Artists. Browse or filter with `GET /search/artists`. Edit an
+artist's name and optionally upload a JPEG or PNG with `PUT /admin/artists/{id}`.
+Saving without a new file preserves the avatar. Deletion requires confirmation
+and returns 409 while the artist has credits. Check the updated name and avatar
+in Search, Library and Player.
 
-## 1. Artist
+## 2. Releases
 
-Admin → Artists → mở nghệ sĩ → Edit. Sửa tên, chọn ảnh JPEG/PNG tối đa 5 MiB và lưu.
-Không chọn ảnh mới sẽ giữ ảnh cũ. **Remove photo** xóa riêng ảnh.
-**Delete** yêu cầu xác nhận; server trả 409 nếu nghệ sĩ vẫn được ghi credit trên release hoặc song.
-Sau khi sửa, mở lại Search/Library/Player để kiểm tra tên và ảnh đã cập nhật.
+Open Admin → Releases. Browse or filter with `GET /search/releases`. Edit the
+title, type, date, ordered artist credits, genres or cover. Saving without a
+new file preserves the cover. Deleting a release removes its tracks and related
+records and schedules its media for cleanup.
 
-API: `PUT /admin/artists/{id}` (multipart `data`, `file` tùy chọn),
-`DELETE /admin/artists/{id}/avatar`, `DELETE /admin/artists/{id}`.
+## 3. Published songs
 
-## 2. Release
+Open a release in Admin and tap a published track. Edit its title, description
+or ordered credits. Its audio and track number stay in place, and the artwork
+comes from its release. Delete a test track and check that sync removes it from
+the queue, downloads, playlists and favorites.
 
-Admin → Releases → mở release → Edit. Có thể sửa title, type, date, danh sách nghệ sĩ có thứ tự,
-genres và cover. Bỏ qua file ảnh sẽ giữ cover hiện tại.
-Delete có xác nhận và xóa cả bài hát, bình luận, liên kết thư viện; object media được đưa vào hàng đợi dọn dẹp.
+## 4. Playlists
 
-API: `PUT /admin/releases/{id}` (multipart), `DELETE /admin/releases/{id}`.
+Open an owned playlist in Library and choose Edit. Rename it, change privacy or
+cover, remove or reorder tracks, then save. Cancel discards the draft. Save a new
+version on one device and submit a stale draft on a second device. Check that the
+second device can reload after the conflict.
 
-## 3. Song đã xuất bản
+Save and download another user's public playlist with a cover. Have the owner
+make it private. Refresh Library and open the unavailable playlist. **Save a copy**
+creates a private playlist with the same order and download selection. A cover
+already saved on the device is uploaded for the copy, and local audio is reused.
 
-Admin → Releases → mở release → chạm một bài hát. Sửa title, description và credit nghệ sĩ
-(thêm, bỏ hoặc đổi thứ tự; phải có 1–20 nghệ sĩ). Audio và track number giữ nguyên.
-Có thể Delete từ hộp chỉnh sửa. Bài đã xóa cũng bị bỏ khỏi queue, download, playlist và favorites.
-Ảnh bài hát hiện dùng chung cover của release.
+## 5. Comments and replies
 
-API JSON: `PUT /admin/releases/{releaseId}/songs/{songId}`
-(`title`, `description`, `artistIds`); DELETE cùng đường dẫn.
-
-## 4. Playlist
-
-Library → mở playlist do tài khoản hiện tại sở hữu → menu → Edit.
-Sửa tên, privacy, cover; bỏ bài bằng nút Remove, đổi thứ tự bằng giữ-kéo hoặc nút lên/xuống,
-sau đó Save changes. Cancel bỏ bản nháp.
-
-Mở cùng playlist ở hai thiết bị, lưu thiết bị thứ nhất rồi lưu bản cũ ở thiết bị thứ hai:
-thiết bị thứ hai phải nhận thông báo playlist đã đổi và có nút tải lại bản mới, không ghi đè âm thầm.
-`revision` từ GET được gửi lại trong PUT; server tăng revision khi thay đổi danh sách hoặc nội dung.
-Menu **Save a copy** tạo playlist riêng tư mới với cùng danh sách bài; không sao chép cover.
-Chỉ chủ playlist được sửa/xóa; người khác có thể sao chép playlist mà họ được phép xem.
-
-## 5. Comments và replies
-
-Phát một bài → mở Player → mở bảng bên dưới → Comments.
-Gửi bình luận, Reply, tải thêm bình luận hoặc phản hồi. Chủ bình luận và ADMIN thấy nút Delete;
-server kiểm tra lại quyền. Xóa bình luận gốc sẽ xóa cả replies. Khi đổi bài, danh sách đổi theo bài mới.
-Mất mạng khi gửi phải giữ lại nội dung để thử lại.
+Open Comments in Player. Post a comment, reply, and page through comments and
+replies. Authors and admins can delete comments. Deleting a parent deletes its
+replies. An interrupted submission keeps the draft available for retry.
 
 ## 6. Downloads and offline playback
 
-Choose **Download** from a song, release or playlist menu. Check that the progress ring disappears
-when the transfer finishes. Open Library → Downloads, disconnect from the network and play a downloaded song.
-Use **Remove download** in the song, release or playlist menu to remove its download selection.
+Download a song from a release, then open a playlist that contains it. Check that
+the playlist still offers **Download** until you choose to download that playlist.
+Download two collections that share a track. After removing one collection's
+download, check that the other collection and any individually downloaded tracks
+still play offline.
 
-Playback and downloads use the same persistent Media3 cache. When changing download quality,
-check that the previous copy remains playable until its replacement finishes.
+Interrupt a download until it fails, restore the connection and choose
+**Download** again in the same app session. Check that the transfer restarts.
+When changing quality, the previous complete copy should play until the replacement
+finishes. Evict the ordinary image cache and relaunch offline to check that the
+downloaded cover and audio are both available. Check that changing accounts clears
+the previous account's downloaded media.
 
-## 7. Genre
+## 7. Genres
 
-Admin → Genres. Tìm theo tên, Add, Edit hoặc Delete.
-Tên tối đa 100 ký tự; tên trùng bị từ chối. Đổi tên giữ slug ổn định.
-Delete bỏ liên kết genre trên release, giữ nguyên release và song.
+Open Admin → Genres. Browse or filter with `GET /search/genres`. Create a unique
+name, rename the genre and check that its slug stays the same. Deleting a genre
+unlinks it from releases and leaves the releases and songs available.
 
-API: GET `/admin/genres?q=&page=0&size=20`, POST `/admin/genres`,
-PUT/DELETE `/admin/genres/{id}`.
+## Build and automated checks
 
-## Kiểm thử tự động
-
-```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:ktlintCheck
-.\gradlew.bat :app:connectedDebugAndroidTest
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest ktlintCheck -x ktlintFormat
+./gradlew --stop
 ```
-
-`FeatureIntegrationTest` chỉ chạy khi truyền `featureIntegration=true`, dùng package riêng
-(`'-Pnhajc.testInstall=true'`) và backend kiểm thử riêng. Không chạy luồng tạo/xóa fixture này trên dữ liệu thật.
-Bài kiểm thử xác minh tải FLAC và phát hết bài với CacheDataSource không có upstream mạng,
-đồng thời kiểm tra chỉnh playlist, revision, copy, bình luận và xóa bản tải khi đăng xuất.
-Các bài kiểm thử UI kiểm tra Home, editor playlist và xác nhận/validation trong Admin.
-
-## Kết quả kiểm tra của bản triển khai
-
-- Backend: 149 tests, không có failure/error.
-- Android JVM: 18 tests đạt.
-- Máy ảo API 37: 22 tests đạt; 1 Admin smoke test được bỏ qua vì không có phiên ADMIN đang đăng nhập.
-- HTTP với PostgreSQL/MinIO riêng: 57 kiểm tra đạt, gồm phân quyền và xử lý quan hệ khi xóa.
-- Media3 phát hết file FLAC đã tải với nguồn cache không có upstream mạng.
-
-Môi trường và tài khoản thử nghiệm được tách khỏi dữ liệu hiện tại, sau đó đã dọn.
-
-Build APK chính, ktlint và Android lint đạt; lint không còn lỗi chặn build. Còn các cảnh báo về phiên bản dependency và tài nguyên cũ.
