@@ -2,9 +2,12 @@ package com.nhajc.android.ui.search
 
 import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
+import com.nhajc.android.data.model.SearchItemViewModel
 import com.nhajc.android.data.model.SearchViewModel
 import com.nhajc.android.data.repository.SearchRepository
 import com.nhajc.android.data.repository.SearchRepositoryException
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +31,20 @@ class SearchController(
     )
     val model = mutableModel.asStateFlow()
     private var searchJob: Job? = null
+    private val favoriteUpdates = mutableMapOf<Uuid, Instant?>()
+
+    fun updateFavorite(songId: Uuid, favoritedAt: Instant?) {
+        favoriteUpdates[songId] = favoritedAt
+        val current = model.value
+        mutableModel.value = current.copy(items = current.items.map { it.withUpdatedFavorite() })
+    }
+
+    private fun SearchItemViewModel.withUpdatedFavorite(): SearchItemViewModel {
+        val current = song ?: return this
+        if (current.id !in favoriteUpdates) return this
+        return copy(song = current.copy(favoritedAt = favoriteUpdates[current.id]))
+    }
+
     fun updateQuery(query: String) {
         mutableModel.value = model.value.copy(query = query)
         search(debounceMillis)
@@ -47,6 +64,7 @@ class SearchController(
 
     private fun search(waitMillis: Long) {
         searchJob?.cancel()
+        favoriteUpdates.clear()
         val snapshot = model.value
         val query = snapshot.query.trim()
         val valid = query.isNotEmpty() && query.length <= 100
@@ -66,7 +84,7 @@ class SearchController(
                 val result = repository.search(query, snapshot.category)
                 currentCoroutineContext().ensureActive()
                 mutableModel.value = model.value.copy(
-                    items = result.items,
+                    items = result.items.map { it.withUpdatedFavorite() },
                     page = result.page,
                     hasNext = result.hasNext,
                     isLoading = false,
@@ -90,7 +108,8 @@ class SearchController(
                 val result = repository.search(snapshot.query.trim(), snapshot.category, snapshot.page + 1)
                 currentCoroutineContext().ensureActive()
                 mutableModel.value = model.value.copy(
-                    items = (snapshot.items + result.items).distinctBy { it.category to it.id },
+                    items = (model.value.items + result.items.map { it.withUpdatedFavorite() })
+                        .distinctBy { it.category to it.id },
                     page = result.page,
                     hasNext = result.hasNext,
                     isLoadingMore = false,

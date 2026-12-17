@@ -1,9 +1,12 @@
 package com.nhajc.android.ui.common
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,11 +27,14 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +54,8 @@ fun MediaListItem(
     modifier: Modifier = Modifier,
     isRound: Boolean = false,
     isHighlighted: Boolean = false,
-    downloadProgress: Float? = null
+    downloadProgress: Float? = null,
+    actions: (@Composable () -> Unit)? = null
 ) {
     val titleColor = if (isHighlighted) {
         MaterialTheme.colorScheme.primary
@@ -74,10 +81,15 @@ fun MediaListItem(
                 shape = mediaShape(isRound)
             )
         },
-        trailingContent = if (downloadProgress == null) {
-            null
+        trailingContent = if (downloadProgress != null || actions != null) {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (downloadProgress != null) DownloadIndicator(downloadProgress)
+                    actions?.invoke()
+                }
+            }
         } else {
-            { DownloadIndicator(downloadProgress) }
+            null
         }
     )
 }
@@ -91,20 +103,30 @@ fun MediaGridItem(
     showText: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isRound: Boolean = false
+    isRound: Boolean = false,
+    actions: (@Composable () -> Unit)? = null
 ) {
+    val label = if (showText) Modifier else Modifier.semantics { contentDescription = title }
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick).then(label),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        CoverImage(
-            url = imageUrl,
-            fallbackIcon = fallbackIcon,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-            shape = mediaShape(isRound)
-        )
+        Box {
+            CoverImage(
+                url = imageUrl,
+                fallbackIcon = fallbackIcon,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                shape = mediaShape(isRound)
+            )
+            if (actions != null) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                ) {
+                    actions()
+                }
+            }
+        }
 
         if (showText) {
             Text(
@@ -149,7 +171,8 @@ fun <T : Any> PagedMediaItems(
     emptyText: String,
     key: (T) -> String,
     entry: @Composable (T) -> MediaEntry,
-    onItemClick: (index: Int) -> Unit = {}
+    onItemClick: (index: Int) -> Unit = {},
+    itemActions: (@Composable (T) -> Unit)? = null
 ) {
     val isEmpty = items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading
 
@@ -185,7 +208,8 @@ fun <T : Any> PagedMediaItems(
                         fallbackIcon = current.fallbackIcon,
                         onClick = { onItemClick(index) },
                         isRound = current.isRound,
-                        downloadProgress = current.downloadProgress
+                        downloadProgress = current.downloadProgress,
+                        actions = itemActions?.let { { it(item) } }
                     )
                 }
             }
@@ -214,7 +238,8 @@ fun <T : Any> PagedMediaItems(
                     fallbackIcon = current.fallbackIcon,
                     showText = view == LibraryView.GRID,
                     onClick = { onItemClick(index) },
-                    isRound = current.isRound
+                    isRound = current.isRound,
+                    actions = itemActions?.let { { it(item) } }
                 )
             }
         }

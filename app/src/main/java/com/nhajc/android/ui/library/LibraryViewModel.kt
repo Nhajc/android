@@ -89,6 +89,16 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun onToggleFavorite(song: Song) {
+        viewModelScope.launch {
+            try {
+                libraryRepository.setFavorite(song, !song.isFavorited)
+            } catch (exception: AppException) {
+                state.update { it.copy(error = exception.error) }
+            }
+        }
+    }
+
     fun onTabSelect(tab: LibraryTab) {
         viewModelScope.launch { settingsRepository.setLibraryTab(tab) }
     }

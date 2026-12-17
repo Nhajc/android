@@ -30,7 +30,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -54,11 +56,13 @@ import com.nhajc.android.data.model.Song
 import com.nhajc.android.ui.common.MediaEntry
 import com.nhajc.android.ui.common.PagedMediaItems
 import com.nhajc.android.ui.common.SearchTopBar
+import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.common.SortButton
 import com.nhajc.android.ui.common.UserAvatarButton
 import com.nhajc.android.ui.common.ViewStyleButton
 import com.nhajc.android.ui.common.label
 import com.nhajc.android.ui.common.message
+import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.flowOf
@@ -99,6 +103,7 @@ fun LibraryScreen(
         onNewPlaylistDismiss = viewModel::onNewPlaylistDismiss,
         onCreatePlaylist = viewModel::onCreatePlaylist,
         onFavoriteClick = viewModel::onFavoriteClick,
+        onToggleFavorite = viewModel::onToggleFavorite,
         onOpenSettings = onOpenSettings,
         onOpenDownloads = onOpenDownloads,
         onOpenArtist = onOpenArtist,
@@ -133,10 +138,12 @@ internal fun LibraryScreen(
     onOpenArtist: (Uuid) -> Unit,
     onOpenRelease: (Uuid) -> Unit,
     onOpenPlaylist: (Uuid) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggleFavorite: (Song) -> Unit = {}
 ) {
     val settings = uiState.settings
     val snackbarHostState = remember { SnackbarHostState() }
+    var songToAdd by remember { mutableStateOf<Song?>(null) }
     val errorMessage = uiState.error?.let { stringResource(it.message()) }
 
     LaunchedEffect(errorMessage) {
@@ -209,6 +216,8 @@ internal fun LibraryScreen(
                     artists = artists,
                     favorites = favorites,
                     onFavoriteClick = onFavoriteClick,
+                    onToggleFavorite = onToggleFavorite,
+                    onAddToPlaylist = { songToAdd = it },
                     onReleaseClick = { index ->
                         val release = releases.peek(index)
 
@@ -234,6 +243,8 @@ internal fun LibraryScreen(
             }
         }
     }
+
+    AddToPlaylistSheet(songToAdd, snackbarHostState) { songToAdd = null }
 
     if (uiState.isNewPlaylistOpen) {
         NewPlaylistDialog(
@@ -313,6 +324,8 @@ private fun LibraryContent(
     artists: LazyPagingItems<ArtistSummary>,
     favorites: LazyPagingItems<Song>,
     onFavoriteClick: (index: Int) -> Unit,
+    onToggleFavorite: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
     onReleaseClick: (index: Int) -> Unit,
     onPlaylistClick: (index: Int) -> Unit,
     onArtistClick: (index: Int) -> Unit
@@ -355,7 +368,15 @@ private fun LibraryContent(
             emptyText = emptyText(isFiltered, R.string.empty_favorites),
             key = { it.id.toString() },
             entry = { song -> song.entry(uiState.downloadProgress[song.id]) },
-            onItemClick = onFavoriteClick
+            onItemClick = onFavoriteClick,
+            itemActions = { song ->
+                SongMenuButton(
+                    isFavorite = song.isFavorited,
+                    isFavoriteEnabled = true,
+                    onFavoriteClick = { onToggleFavorite(song) },
+                    onAddToPlaylistClick = { onAddToPlaylist(song) }
+                )
+            }
         )
     }
 }
