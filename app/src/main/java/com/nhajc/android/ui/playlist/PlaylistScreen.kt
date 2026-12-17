@@ -1,6 +1,8 @@
 package com.nhajc.android.ui.playlist
 
 import android.content.res.Configuration
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
@@ -43,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,17 +144,27 @@ internal fun PlaylistScreen(
     onEditDismiss: () -> Unit,
     onErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
-    onEditImage: (android.net.Uri?) -> Unit = {},
+    onEditImage: (Uri) -> Unit = {},
     onEditRemove: (Uuid) -> Unit = {},
     onEditMove: (Uuid, Uuid) -> Unit = { _, _ -> },
     onEditReload: () -> Unit = {},
     onCopy: () -> Unit = {}
 ) {
     val playlist = uiState.playlist
+    val playlistListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var addingSong by remember { mutableStateOf<Song?>(null) }
+    val isEditing = uiState.isOwned && uiState.isEditOpen
+    var confirmDiscard by rememberSaveable(isEditing) { mutableStateOf(false) }
 
     val errorMessage = uiState.error?.let { stringResource(it.message()) }
+
+    fun closeEditor() {
+        if (uiState.isSavingEdit) return
+        if (uiState.hasEditChanges) confirmDiscard = true else onEditDismiss()
+    }
+
+    BackHandler(enabled = isEditing) { closeEditor() }
 
     LaunchedEffect(errorMessage, playlist == null) {
         if (errorMessage != null && playlist != null) {
@@ -161,17 +177,29 @@ internal fun PlaylistScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = {},
+                title = { if (isEditing) Text(stringResource(R.string.edit_playlist)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = { if (isEditing) closeEditor() else onBack() },
+                        enabled = !isEditing || !uiState.isSavingEdit
+                    ) {
                         Icon(
-                            Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
+                            if (isEditing) Icons.Outlined.Close else Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(if (isEditing) R.string.cancel else R.string.back)
                         )
                     }
                 },
                 actions = {
-                    if (playlist != null) {
+                    if (isEditing) {
+                        TextButton(onClick = onEditConfirm, enabled = uiState.canSaveEdit) {
+                            val label = if (uiState.isSavingEdit) {
+                                R.string.playlist_saving_changes
+                            } else {
+                                R.string.playlist_save_changes
+                            }
+                            Text(stringResource(label))
+                        }
+                    } else if (playlist != null) {
                         PlaylistMenuButton(
                             isOwned = uiState.isOwned,
                             canDownload = uiState.canDownload,
@@ -194,8 +222,24 @@ internal fun PlaylistScreen(
             .consumeWindowInsets(innerPadding)
 
         when {
+            isEditing -> PlaylistEditor(
+                draft = uiState.editDraft,
+                loading = uiState.loadingEdit,
+                saving = uiState.isSavingEdit,
+                editError = uiState.editError,
+                needsReload = uiState.editNeedsReload,
+                onTitleChange = onEditTitleChange,
+                onPrivacyChange = onEditPrivacyChange,
+                onImage = onEditImage,
+                onRemove = onEditRemove,
+                onMove = onEditMove,
+                onReload = onEditReload,
+                modifier = contentModifier
+            )
+
             playlist != null -> PlaylistContent(
                 playlist = playlist,
+                listState = playlistListState,
                 songs = uiState.songs,
                 downloadProgress = uiState.downloadProgress,
                 isOwned = uiState.isOwned,
@@ -237,18 +281,23 @@ internal fun PlaylistScreen(
         )
     }
 
-    if (uiState.isEditOpen && uiState.isOwned && playlist != null) {
-        EditPlaylistDialog(
-            title = uiState.editTitle,
-            isPrivate = uiState.editIsPrivate,
-            isSaving = uiState.isSavingEdit,
-            error = uiState.editError,
-            onTitleChange = onEditTitleChange,
-            onPrivacyChange = onEditPrivacyChange,
-            onSave = onEditConfirm,
-            onDismiss = onEditDismiss,
-            advanced = true, draft = uiState.editDraft, loading = uiState.loadingEdit,
-            onImage = onEditImage, onRemove = onEditRemove, onMove = onEditMove, onReload = onEditReload
+    if (isEditing && confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.playlist_discard_changes)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onEditDismiss()
+                }) {
+                    Text(stringResource(R.string.playlist_discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) {
+                    Text(stringResource(R.string.playlist_keep_editing))
+                }
+            }
         )
     }
 
@@ -262,6 +311,7 @@ internal fun PlaylistScreen(
 @Composable
 private fun PlaylistContent(
     playlist: Playlist,
+    listState: LazyListState,
     songs: List<Song>,
     downloadProgress: Map<Uuid, Float>,
     isOwned: Boolean,
@@ -282,6 +332,7 @@ private fun PlaylistContent(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {

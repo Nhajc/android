@@ -1,11 +1,13 @@
 package com.nhajc.android.ui.playlist
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.PlaySource
 import com.nhajc.android.data.model.PlaySourceType
+import com.nhajc.android.data.model.PlaylistEdit
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
@@ -18,6 +20,8 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +41,7 @@ class PlaylistViewModel @AssistedInject constructor(
     userRepository: UserRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(PlaylistUiState())
+    private var editLoadJob: Job? = null
 
     val uiState: StateFlow<PlaylistUiState> = combine(
         state,
@@ -155,73 +160,54 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onEditClick() {
-        val current = uiState.value
-        val playlist = current.playlist ?: return
-        val draft = state.value
-        if (!current.isOwned || draft.isDeleting || draft.isDeleteOpen || draft.isSavingEdit) {
+        val current = state.value
+        if (!uiState.value.isOwned || current.isEditOpen || current.isDeleting || current.isDeleteOpen ||
+            current.isSavingEdit
+        ) {
             return
         }
 
-        state.update {
-            it.copy(
-                isEditOpen = true,
-                editTitle = playlist.title,
-                editIsPrivate = playlist.isPrivate,
-                editDraft = null,
-                loadingEdit = true,
-                editError = null
-            )
-        }
+        state.update { it.copy(isEditOpen = true) }
         loadEditor()
     }
 
     fun loadEditor() {
-        if (state.value.isSavingEdit || !uiState.value.isOwned) return
+        val current = state.value
+        if (!current.isEditOpen || current.loadingEdit || current.isSavingEdit || !uiState.value.isOwned) return
+
         state.update { it.copy(loadingEdit = true, editError = null) }
-        viewModelScope.launch {
+        editLoadJob = viewModelScope.launch {
             try {
                 val draft = playlistRepository.beginEdit(playlistId)
-                state.update { it.copy(editDraft = draft, editTitle = draft.title, editIsPrivate = draft.isPrivate) }
-            } catch (
-                exception: AppException
-            ) {
-                state.update { it.copy(editError = exception.error) }
-            } finally {
-                state.update { it.copy(loadingEdit = false) }
+                ensureActive()
+                state.update {
+                    it.copy(originalEdit = draft, editDraft = draft, loadingEdit = false, editNeedsReload = false)
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: AppException) {
+                state.update { it.copy(editError = exception.error, loadingEdit = false) }
+            } catch (_: Exception) {
+                state.update { it.copy(editError = AppError.SERVER, loadingEdit = false) }
             }
         }
     }
 
-    fun onEditImage(uri: android.net.Uri?) {
-        if (state.value.isSavingEdit) return
-        state.update { it.copy(editDraft = it.editDraft?.copy(image = uri)) }
+    fun onEditImage(uri: Uri) = updateDraft { it.copy(image = uri) }
+
+    fun onEditRemove(id: Uuid) = updateDraft { draft ->
+        draft.copy(songs = draft.songs.filterNot { it.id == id })
     }
 
-    fun onEditRemove(id: Uuid) {
-        if (state.value.isSavingEdit) return
-        state.update {
-            it.copy(
-                editDraft = it.editDraft?.let { draft ->
-                    draft.copy(
-                        songs = draft.songs.filterNot { song ->
-                            song.id ==
-                                id
-                        }
-                    )
-                }
-            )
-        }
-    }
-
-    fun onEditMove(id: Uuid, target: Uuid) {
-        if (state.value.isSavingEdit) return
-        state.update { current ->
-            val draft = current.editDraft ?: return@update current
+    fun onEditMove(id: Uuid, target: Uuid) = updateDraft { draft ->
+        val from = draft.songs.indexOfFirst { it.id == id }
+        val to = draft.songs.indexOfFirst { it.id == target }
+        if (from < 0 || to < 0 || from == to) {
+            draft
+        } else {
             val songs = draft.songs.toMutableList()
-            val from = songs.indexOfFirst { it.id == id }
-            val to = songs.indexOfFirst { it.id == target }
-            if (from >= 0 && to >= 0 && from != to) songs.add(to, songs.removeAt(from))
-            current.copy(editDraft = draft.copy(songs = songs))
+            songs.add(to, songs.removeAt(from))
+            draft.copy(songs = songs)
         }
     }
 
@@ -242,59 +228,59 @@ class PlaylistViewModel @AssistedInject constructor(
         }
     }
 
-    fun onEditTitleChange(title: String) {
-        state.update {
-            if (it.isEditOpen && !it.isSavingEdit) it.copy(editTitle = title, editError = null) else it
-        }
-    }
+    fun onEditTitleChange(title: String) = updateDraft { it.copy(title = title) }
 
-    fun onEditPrivacyChange(isPrivate: Boolean) {
-        state.update {
-            if (it.isEditOpen && !it.isSavingEdit) it.copy(editIsPrivate = isPrivate, editError = null) else it
+    fun onEditPrivacyChange(isPrivate: Boolean) = updateDraft { it.copy(isPrivate = isPrivate) }
+
+    private fun updateDraft(transform: (PlaylistEdit) -> PlaylistEdit) {
+        state.update { current ->
+            val draft = current.editDraft
+            if (draft == null || !current.isEditOpen || current.isSavingEdit || current.loadingEdit) {
+                current
+            } else {
+                current.copy(editDraft = transform(draft))
+            }
         }
     }
 
     fun onEditDismiss() {
-        state.update { if (it.isSavingEdit) it else it.copy(isEditOpen = false, editError = null) }
+        if (state.value.isSavingEdit) return
+        editLoadJob?.cancel()
+        state.update { it.withClosedEditor() }
     }
 
     fun onEditConfirm() {
-        val current = uiState.value
-        val draft = state.value
-        val playlist = current.playlist ?: return
-        if (!draft.isEditOpen || draft.isSavingEdit || draft.loadingEdit || draft.editDraft == null) {
-            return
-        }
-        if (!current.isOwned) {
-            state.update { it.copy(editError = AppError.FORBIDDEN) }
-            return
-        }
-
-        val title = draft.editTitle.trim()
-        if (title.isEmpty() || title.length > 255) {
-            state.update { it.copy(editError = AppError.INVALID_INPUT) }
-            return
-        }
+        val current = state.value
+        val draft = current.editDraft ?: return
+        if (!current.canSaveEdit || !uiState.value.isOwned) return
 
         state.update { it.copy(isSavingEdit = true, editError = null) }
         viewModelScope.launch {
             try {
-                playlistRepository.updateFull(
-                    playlist.id,
-                    draft.editDraft.copy(title = title, isPrivate = draft.editIsPrivate)
-                )
-                state.update { it.copy(isEditOpen = false, editError = null) }
+                playlistRepository.updateFull(playlistId, draft)
+                state.update { it.withClosedEditor() }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: AppException) {
-                state.update { it.copy(editError = exception.error) }
-            } catch (exception: Exception) {
+                state.update {
+                    it.copy(editError = exception.error, editNeedsReload = exception.error == AppError.CONFLICT)
+                }
+            } catch (_: Exception) {
                 state.update { it.copy(editError = AppError.SERVER) }
             } finally {
                 state.update { it.copy(isSavingEdit = false) }
             }
         }
     }
+
+    private fun PlaylistUiState.withClosedEditor() = copy(
+        isEditOpen = false,
+        originalEdit = null,
+        editDraft = null,
+        loadingEdit = false,
+        editNeedsReload = false,
+        editError = null
+    )
 
     fun onDeleteClick() {
         if (!uiState.value.isOwned || state.value.isEditOpen || state.value.isSavingEdit) {

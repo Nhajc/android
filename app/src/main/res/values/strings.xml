@@ -105,7 +105,7 @@
     <string name="playlist_title_rules">Use 1–255 characters.</string>
     <string name="playlist_private_description">Only you can view it. It will be removed from other users\' saved playlists.</string>
     <string name="playlist_public_description">Anyone signed in can view this playlist.</string>
-    <string name="playlist_save_changes">Save changes</string>
+    <string name="playlist_save_changes">Save</string>
     <string name="playlist_unavailable">No longer available</string>
     <string name="playlist_saving_changes">Saving…</string>
     <string name="delete_playlist">Delete playlist</string>
@@ -295,7 +295,11 @@
     <string name="playlist_save_copy">Save a copy</string>
     <string name="playlist_changed">This playlist changed on the server. Reload the editor before saving.</string>
     <string name="playlist_reload_editor">Reload editor</string>
-    <string name="playlist_edit_songs">Remove songs or drag to reorder</string>
+    <string name="playlist_discard_changes">Discard changes?</string>
+    <string name="playlist_discard">Discard</string>
+    <string name="playlist_keep_editing">Keep editing</string>
+    <string name="playlist_drag_song">Reorder %1$s</string>
+    <string name="playlist_change_cover">Change cover</string>
     <string name="comments_write">Write a comment (up to 2000 characters)</string>
     <string name="comments_send">Send</string>
     <string name="comments_reply">Reply</string>
