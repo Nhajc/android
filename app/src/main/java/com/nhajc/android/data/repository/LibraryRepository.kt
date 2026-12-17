@@ -8,13 +8,10 @@ import androidx.paging.map
 import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.ArtistEntity
-import com.nhajc.android.data.database.model.PlaylistInfo
-import com.nhajc.android.data.database.model.ReleaseArtistCrossRef
-import com.nhajc.android.data.database.model.ReleaseInfo
-import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.UserEntity
 import com.nhajc.android.data.database.model.asModel
+import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.ArtistSort
@@ -26,37 +23,43 @@ import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
-import com.nhajc.android.data.network.model.PageResponse
-import com.nhajc.android.data.network.model.PlaylistSummaryResponse
-import com.nhajc.android.data.network.model.ReleaseSummaryResponse
 import com.nhajc.android.data.network.model.SongResponse
 import com.nhajc.android.data.network.model.UserSummaryResponse
+import com.nhajc.android.playback.PlaybackController
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import org.apache.commons.lang3.StringUtils
 import retrofit2.HttpException
 
 private const val PAGE_SIZE = 50
-private const val SYNC_PAGE_SIZE = 100
 private const val MIN_QUERY_LENGTH = 3
 
 @Singleton
-class LibraryRepository @Inject constructor(private val libraryApi: LibraryApi, private val database: AppDatabase) {
+class LibraryRepository @Inject constructor(
+    private val libraryApi: LibraryApi,
+    private val database: AppDatabase,
+    private val session: SessionDataStore,
+    private val downloads: DownloadRepository,
+    private val playback: Provider<PlaybackController>
+) {
     private val syncMutex = Mutex()
 
     @Volatile private var syncVersion = 0L
+    private var syncedUser: Uuid? = null
     private val libraryDao = database.libraryDao()
-    private val userDao = database.userDao()
-    private val artistDao = database.artistDao()
-    private val releaseDao = database.releaseDao()
-    private val playlistDao = database.playlistDao()
     private val songDao = database.songDao()
 
     fun releases(query: String, sort: LibrarySort): Flow<PagingData<Release>> =
@@ -87,106 +90,58 @@ class LibraryRepository @Inject constructor(private val libraryApi: LibraryApi, 
 
     fun song(id: Uuid): Flow<Song?> = songDao.observe(id).map { it?.asModel() }
 
-    suspend fun setFavorite(songId: Uuid, isFavorite: Boolean) {
+    suspend fun setFavorite(song: Song, isFavorite: Boolean) = session.withAccount {
         if (isFavorite) {
-            call { libraryApi.favoriteSong(songId) }
+            call { libraryApi.favoriteSong(song.id) }
+            database.withWriteTransaction {
+                database.cacheSongsIfMissing(listOf(song.copy(favoritedAt = null)))
+                songDao.markSaved(song.id, Clock.System.now())
+            }
         } else {
-            call { libraryApi.unfavoriteSong(songId) }
+            call { libraryApi.unfavoriteSong(song.id) }
+            songDao.clearMembership(song.id)
         }
-
-        val favoritedAt = if (isFavorite) {
-            Clock.System.now()
-        } else {
-            null
-        }
-
-        songDao.setFavoritedAt(songId, favoritedAt)
     }
 
     suspend fun sync() {
         val requestedVersion = syncVersion
+        val actor = session.user.first()?.id ?: throw AppException(AppError.SESSION_ENDED)
         syncMutex.withLock {
             // Home, app startup and pull-to-refresh share an in-flight successful sync.
-            if (syncVersion != requestedVersion) return@withLock
-            syncLibrary()
+            if (syncVersion != requestedVersion && syncedUser == actor) return@withLock
+            syncLibrary(actor)
+            syncedUser = actor
             syncVersion++
         }
     }
 
-    private suspend fun syncLibrary() {
-        val releases = fetchAll { page -> libraryApi.getReleases(page, SYNC_PAGE_SIZE) }
-        val playlists = fetchAll { page -> libraryApi.getPlaylists(page, SYNC_PAGE_SIZE) }
-        val artists = fetchAll { page -> libraryApi.getArtists(page, SYNC_PAGE_SIZE) }
-        val songs = fetchAll { page -> libraryApi.getSongs(page, SYNC_PAGE_SIZE) }
-
-        val artistEntities = mutableMapOf<Uuid, ArtistEntity>()
-
-        for (artist in artists) {
-            artistEntities[artist.id] = artist.asEntity()
+    private suspend fun syncLibrary(actor: Uuid) {
+        session.withAccount { current ->
+            if (current != actor) throw AppException(AppError.SESSION_ENDED)
+            val before = database.withWriteTransaction { database.librarySnapshot() }
+            val response = call { libraryApi.sync(before.request()) }
+            if (session.tokens.first() == null) throw AppException(AppError.SESSION_ENDED)
+            val removed = database.withWriteTransaction { database.applySync(response) }
+            removeSongMedia(removed)
         }
+    }
 
-        for (release in releases) {
-            for (artist in release.artists) {
-                artistEntities.putIfAbsent(artist.id, artist.asEntity())
-            }
-        }
-
-        for (song in songs) {
-            for (artist in song.artists) {
-                artistEntities.putIfAbsent(artist.id, artist.asEntity())
-            }
-        }
-
+    // Called while holding the account lock.
+    internal suspend fun removeUnavailableSongs(ids: Set<Uuid>) = withContext(NonCancellable) {
         database.withWriteTransaction {
-            releaseDao.clearLastActivityAt()
-            playlistDao.clearLastActivityAt()
-            artistDao.clearFollowedAt()
-            songDao.clearFavoritedAt()
-
-            userDao.upsert(playlists.map { it.owner.asEntity() })
-            artistDao.upsert(artistEntities.values.toList())
-            releaseDao.upsertFromServer(releases.map { it.asInfo() })
-            playlistDao.upsertFromServer(playlists.map { it.asInfo() })
-            songDao.upsertFromServer(songs.map { it.asInfo() })
-
-            for (release in releases) {
-                val credits = release.artists.mapIndexed { position, artist ->
-                    ReleaseArtistCrossRef(release.id, artist.id, position)
-                }
-
-                releaseDao.replaceArtists(release.id, credits)
-            }
-
-            for (song in songs) {
-                val credits = song.artists.mapIndexed { position, artist ->
-                    SongArtistCrossRef(song.id, artist.id, position)
-                }
-
-                songDao.replaceArtists(song.id, credits)
-            }
-
-            releaseDao.clearUnsavedDownloads()
-            playlistDao.clearUnsavedDownloads()
-            libraryDao.deleteUnused()
+            for (id in ids) songDao.delete(id)
         }
+        removeSongMedia(ids)
+    }
+
+    private suspend fun removeSongMedia(ids: Set<Uuid>) {
+        if (ids.isEmpty()) return
+        downloads.removeSongs(ids)
+        withContext(Dispatchers.Main.immediate) { playback.get().removeSongs(ids) }
     }
 
     private fun <T : Any> pager(source: () -> PagingSource<Int, T>): Flow<PagingData<T>> =
         Pager(PagingConfig(pageSize = PAGE_SIZE), pagingSourceFactory = source).flow
-
-    private suspend fun <T> fetchAll(load: suspend (page: Int) -> PageResponse<T>): List<T> {
-        val items = mutableListOf<T>()
-        var page = 0
-
-        do {
-            val response = call { load(page) }
-
-            items += response.content
-            page++
-        } while (response.hasNext)
-
-        return items
-    }
 
     private suspend fun <T> call(block: suspend () -> T): T {
         try {
@@ -199,6 +154,8 @@ class LibraryRepository @Inject constructor(private val libraryApi: LibraryApi, 
             }
 
             throw AppException(error, exception)
+        } catch (exception: SerializationException) {
+            throw AppException(AppError.SERVER, exception)
         } catch (exception: IOException) {
             throw AppException(AppError.NETWORK, exception)
         }
@@ -224,27 +181,9 @@ internal fun ArtistSummaryResponse.asEntity() = ArtistEntity(
     name = name,
     searchName = searchText(name),
     avatarUrl = avatarUrl,
+    lastActivityAt = lastActivityAt,
+    updatedAt = updatedAt,
     followedAt = followedAt
-)
-
-private fun ReleaseSummaryResponse.asInfo() = ReleaseInfo(
-    id = id,
-    title = title,
-    searchTitle = searchText(title),
-    releaseType = releaseType,
-    releaseDate = releaseDate,
-    coverUrl = coverUrl,
-    lastActivityAt = lastActivityAt
-)
-
-private fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
-    id = id,
-    title = title,
-    searchTitle = searchText(title),
-    ownerId = owner.id,
-    isPrivate = isPrivate,
-    coverUrl = coverUrl,
-    lastActivityAt = lastActivityAt
 )
 
 internal fun SongResponse.asInfo() = SongInfo(
@@ -256,5 +195,7 @@ internal fun SongResponse.asInfo() = SongInfo(
     searchTitle = searchText(title),
     trackNumber = trackNumber,
     durationSeconds = durationSeconds,
+    lastActivityAt = lastActivityAt,
+    updatedAt = updatedAt,
     favoritedAt = favoritedAt
 )

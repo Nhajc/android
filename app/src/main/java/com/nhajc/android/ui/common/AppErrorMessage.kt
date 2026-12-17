@@ -12,6 +12,7 @@ fun AppError.message(): Int = when (this) {
     AppError.INVALID_AVATAR -> R.string.error_invalid_avatar
     AppError.PLAYLIST_LIMIT -> R.string.error_playlist_limit
     AppError.PLAYLIST_FULL -> R.string.error_playlist_full
+    AppError.PLAYLIST_SONGS_UNAVAILABLE -> R.string.error_playlist_songs_unavailable
     AppError.FORBIDDEN -> R.string.error_forbidden
     AppError.CONFLICT -> R.string.playlist_changed
     AppError.NOT_FOUND -> R.string.error_not_found

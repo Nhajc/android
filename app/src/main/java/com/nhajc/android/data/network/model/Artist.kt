@@ -10,14 +10,22 @@ data class ArtistRequest(val name: String)
 
 @Serializable
 @SerialName("ARTIST")
-data class ArtistSummaryResponse(val id: Uuid, val name: String, val avatarUrl: String?, val followedAt: Instant?) :
-    SearchItemResponse
+data class ArtistSummaryResponse(
+    val id: Uuid,
+    val name: String,
+    val avatarUrl: String?,
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant,
+    val followedAt: Instant? = null
+) : TypedItemResponse
 
 @Serializable
 data class ArtistResponse(
     val id: Uuid,
     val name: String,
     val avatarUrl: String?,
-    val followedAt: Instant?,
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant,
+    val followedAt: Instant? = null,
     val releases: List<ReleaseSummaryResponse>
 )

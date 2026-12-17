@@ -3,6 +3,7 @@ package com.nhajc.android.data.repository
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.model.AdminArtist
 import com.nhajc.android.data.model.AdminArtistDetail
 import com.nhajc.android.data.model.AdminError
@@ -20,16 +21,17 @@ import com.nhajc.android.data.model.SongDraft
 import com.nhajc.android.data.model.UploadQueueItem
 import com.nhajc.android.data.network.AdminApi
 import com.nhajc.android.data.network.ArtistApi
-import com.nhajc.android.data.network.GenreApi
 import com.nhajc.android.data.network.ReleaseApi
+import com.nhajc.android.data.network.SearchApi
 import com.nhajc.android.data.network.model.ArtistRequest
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
 import com.nhajc.android.data.network.model.GenreRequest
 import com.nhajc.android.data.network.model.ReleaseRequest
 import com.nhajc.android.data.network.model.ReleaseSummaryResponse
 import com.nhajc.android.data.network.model.ReorderSongsRequest
-import com.nhajc.android.data.network.model.SaveUploadedSongsRequest
+import com.nhajc.android.data.network.model.UpdateSongRequest
 import com.nhajc.android.data.network.model.StagedSongResponse
+import com.nhajc.android.data.network.model.SaveUploadedSongsRequest
 import com.nhajc.android.data.network.model.UploadSongRequest
 import com.nhajc.android.data.network.model.UploadedSongDetails
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -52,7 +54,7 @@ import retrofit2.HttpException
 class AdminRepository @Inject constructor(
     private val admin: AdminApi,
     private val artists: ArtistApi,
-    private val genres: GenreApi,
+    private val search: SearchApi,
     private val releases: ReleaseApi,
     @ApplicationContext private val context: Context,
     private val database: com.nhajc.android.data.database.AppDatabase,
@@ -61,18 +63,13 @@ class AdminRepository @Inject constructor(
     private val downloads: DownloadRepository
 ) {
     suspend fun findArtists(query: String, page: Int = 0): AdminList<AdminArtist> = adminCall {
-        val response = admin.listArtists(query.trim().takeIf { it.isNotEmpty() }, page, 20)
-        AdminList(response.content.map { it.admin() }, response.page, response.hasNext)
+        val response = search.searchArtists(query.trim().takeIf { it.isNotEmpty() }, page, 20)
+        AdminList(response.content.map { it.admin() }, page, response.hasNext)
     }
 
     suspend fun findReleases(query: String, page: Int = 0): AdminList<AdminRelease> = adminCall {
-        val response = admin.listReleases(query.trim().takeIf { it.isNotEmpty() }, page, 20)
-        AdminList(response.content.map { it.admin() }, response.page, response.hasNext)
-    }
-
-    suspend fun getGenres(page: Int = 0): AdminList<AdminGenre> = adminCall {
-        val response = genres.getGenres(page, 100)
-        AdminList(response.content.map { AdminGenre(it.id, it.name) }, response.page, response.hasNext)
+        val response = search.searchReleases(query.trim().takeIf { it.isNotEmpty() }, page, 20)
+        AdminList(response.content.map { it.admin() }, page, response.hasNext)
     }
 
     suspend fun getArtist(id: Uuid): AdminArtistDetail = adminCall {
@@ -118,9 +115,9 @@ class AdminRepository @Inject constructor(
         admin.stageSong(id, file.part(AUDIO_LIMIT, progress, processing))
     }
 
-    suspend fun findGenres(query: String, page: Int): AdminList<AdminGenre> = adminCall {
-        val result = admin.listGenres(query.trim().takeIf(String::isNotEmpty), page)
-        AdminList(result.content.map { AdminGenre(it.id, it.name) }, result.page, result.hasNext)
+    suspend fun findGenres(query: String?, page: Int): AdminList<AdminGenre> = adminCall {
+        val result = search.searchGenres(query?.trim()?.takeIf(String::isNotEmpty), page, 100)
+        AdminList(result.content.map { AdminGenre(it.id, it.name) }, page, result.hasNext)
     }
 
     suspend fun updateArtist(id: Uuid, draft: ArtistDraft) = adminCall {
@@ -158,7 +155,7 @@ class AdminRepository @Inject constructor(
             admin.updateSong(
                 releaseId,
                 id,
-                com.nhajc.android.data.network.model.UpdateSongRequest(
+                UpdateSongRequest(
                     title.trim(),
                     description.trim().takeIf(String::isNotEmpty),
                     credits.map {
@@ -170,14 +167,15 @@ class AdminRepository @Inject constructor(
 
     suspend fun refreshArtistCache(id: Uuid) {
         val result = artists.getArtist(id)
-        database.artistDao().upsert(
+        database.storeArtists(
             listOf(
                 com.nhajc.android.data.database.model.ArtistEntity(
                     id,
                     result.name,
                     searchText(result.name),
                     result.avatarUrl,
-                    result.followedAt
+                    result.lastActivityAt,
+                    followedAt = result.followedAt
                 )
             )
         )
@@ -201,18 +199,21 @@ class AdminRepository @Inject constructor(
 
                 "song" -> {
                     admin.deleteSong(requireNotNull(releaseId), id)
+                    database.songDao().delete(id)
                     playback.removeSongs(setOf(id))
                     downloads.removeSongs(setOf(id))
-                    database.songDao().delete(id)
                 }
 
                 "release" -> {
-                    val ids = database.songDao().releaseSongIds(id).toSet()
                     admin.deleteRelease(id)
+                    val ids = database.withWriteTransaction {
+                        val songIds = database.songDao().songIdsForRelease(id).toSet()
+                        database.songDao().deleteReleaseSongs(id)
+                        database.releaseDao().delete(id)
+                        songIds
+                    }
                     playback.removeSongs(ids)
                     downloads.removeSongs(ids)
-                    database.songDao().deleteReleaseSongs(id)
-                    database.releaseDao().delete(id)
                 }
             }
         }

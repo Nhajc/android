@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.Playlist
+import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.PlaylistRepository
 import com.nhajc.android.data.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlin.uuid.Uuid
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,16 +40,12 @@ class AddToPlaylistViewModel @Inject constructor(
         current.copy(playlists = playlists)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddToPlaylistUiState())
 
-    fun onAdd(playlist: Playlist, songId: Uuid) {
-        run(playlist.title) { playlistRepository.addSong(playlist.id, songId) }
+    fun onAdd(playlist: Playlist, song: Song) {
+        run(playlist.title) { playlistRepository.addSong(playlist.id, song) }
     }
 
-    fun onCreate(title: String, songId: Uuid) {
-        run(title) {
-            val playlistId = playlistRepository.create(title)
-
-            playlistRepository.addSong(playlistId, songId)
-        }
+    fun onCreate(title: String, song: Song) {
+        run(title) { playlistRepository.create(title, firstSong = song) }
     }
 
     fun onNewPlaylistOpen() {

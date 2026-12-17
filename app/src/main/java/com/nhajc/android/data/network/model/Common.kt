@@ -4,13 +4,18 @@ import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class PageResponse<T>(val content: List<T>, val page: Int, val size: Int, val hasNext: Boolean)
+data class Slice<T>(val content: List<T>, val hasNext: Boolean)
 
 @Serializable
 data class IdResponse(val id: Uuid)
 
 @Serializable
-data class ProblemDetail(val title: String? = null, val status: Int? = null, val detail: String? = null)
+data class ProblemDetail(
+    val title: String? = null,
+    val status: Int? = null,
+    val detail: String? = null,
+    val songIds: List<Uuid> = emptyList()
+)
 
 @Serializable
-data object UnknownItem : SearchItemResponse, LibraryItemResponse
+data object UnknownItem : TypedItemResponse

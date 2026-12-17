@@ -19,12 +19,12 @@ data class CommentPage(val items: List<CommentItem>, val page: Int, val hasNext:
 class CommentRepository @Inject constructor(private val api: CommentApi) {
     suspend fun comments(song: Uuid, page: Int) = call {
         val result = api.getComments(song, page, 10)
-        CommentPage(result.content.map { it.model() }, result.page, result.hasNext)
+        CommentPage(result.content.map { it.model() }, page, result.hasNext)
     }
 
     suspend fun replies(parent: Uuid, page: Int) = call {
         val result = api.getReplies(parent, page, 10)
-        CommentPage(result.content.map { it.model(parent) }, result.page, result.hasNext)
+        CommentPage(result.content.map { it.model(parent) }, page, result.hasNext)
     }
 
     suspend fun post(song: Uuid, parent: Uuid?, text: String): CommentItem = call {

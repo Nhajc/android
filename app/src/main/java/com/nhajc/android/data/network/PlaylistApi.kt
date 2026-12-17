@@ -2,9 +2,9 @@ package com.nhajc.android.data.network
 
 import com.nhajc.android.data.network.model.PlaylistRequest
 import com.nhajc.android.data.network.model.PlaylistResponse
+import com.nhajc.android.data.network.model.PlaylistSummaryResponse
 import kotlin.uuid.Uuid
 import okhttp3.MultipartBody
-import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
@@ -21,7 +21,7 @@ interface PlaylistApi {
     suspend fun createPlaylist(
         @Part("data") request: PlaylistRequest,
         @Part cover: MultipartBody.Part?
-    ): PlaylistResponse
+    ): PlaylistSummaryResponse
 
     @Multipart
     @PUT("playlists/{id}")
@@ -29,10 +29,7 @@ interface PlaylistApi {
         @Path("id") id: Uuid,
         @Part("data") request: PlaylistRequest,
         @Part cover: MultipartBody.Part?
-    )
-
-    @DELETE("playlists/{id}")
-    suspend fun deletePlaylist(@Path("id") id: Uuid)
+    ): PlaylistSummaryResponse
 
     @PUT("playlists/{id}/songs/{songId}")
     suspend fun addSong(@Path("id") id: Uuid, @Path("songId") songId: Uuid)

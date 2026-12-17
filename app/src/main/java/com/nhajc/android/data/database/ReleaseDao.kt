@@ -14,8 +14,32 @@ import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 
+data class ReleaseTrack(val id: Uuid, val releaseId: Uuid)
+
 @Dao
 interface ReleaseDao {
+    @Query("SELECT * FROM Releases WHERE id IN (:ids)")
+    suspend fun existing(ids: List<Uuid>): List<ReleaseEntity>
+
+    @Query(
+        """
+        SELECT r.* FROM Releases r JOIN ReleaseArtists ra ON ra.releaseId = r.id
+        WHERE ra.artistId = :artistId ORDER BY r.releaseDate DESC, r.id
+        """
+    )
+    fun observeDiscography(artistId: Uuid): Flow<List<ReleaseEntity>>
+
+    @Query("DELETE FROM ReleaseArtists WHERE artistId = :artistId AND releaseId NOT IN (:ids)")
+    suspend fun removeStaleDiscographyCredits(artistId: Uuid, ids: List<Uuid>)
+
+    @Query(
+        """
+        SELECT s.id, s.releaseId FROM Songs s JOIN Releases r ON r.id = s.releaseId
+        WHERE r.savedAt IS NOT NULL ORDER BY s.releaseId, s.trackNumber, s.id
+        """
+    )
+    suspend fun savedTracks(): List<ReleaseTrack>
+
     @Query("DELETE FROM Releases WHERE id = :id")
     suspend fun delete(id: Uuid)
 
@@ -30,17 +54,27 @@ interface ReleaseDao {
     @Upsert(entity = ReleaseEntity::class)
     suspend fun upsertFromServer(releases: List<ReleaseInfo>)
 
-    @Query("UPDATE Releases SET lastActivityAt = NULL")
+    @Query("UPDATE Releases SET savedAt = NULL, lastActivityAt = NULL")
     suspend fun clearLastActivityAt()
 
-    @Query("UPDATE Releases SET lastActivityAt = :lastActivityAt WHERE id = :id")
-    suspend fun setLastActivityAt(id: Uuid, lastActivityAt: Instant?)
+    @Query("UPDATE Releases SET savedAt = NULL, lastActivityAt = NULL WHERE id = :id")
+    suspend fun clearMembership(id: Uuid)
+
+    @Query(
+        """
+        UPDATE Releases
+        SET savedAt = :time, lastActivityAt = :time, updatedAt = NULL
+        WHERE id = :id
+        AND savedAt IS NULL
+        """
+    )
+    suspend fun markSaved(id: Uuid, time: Instant)
 
     @Query("UPDATE Releases SET downloadedAt = :downloadedAt WHERE id = :id")
     suspend fun setDownloadedAt(id: Uuid, downloadedAt: Instant?)
 
-    @Query("UPDATE Releases SET downloadedAt = NULL WHERE lastActivityAt IS NULL")
-    suspend fun clearUnsavedDownloads()
+    @Query("UPDATE Releases SET downloadedAt = :time WHERE id = :id AND downloadedAt IS NULL")
+    suspend fun selectDownload(id: Uuid, time: Instant)
 
     @Query("DELETE FROM ReleaseArtists WHERE releaseId = :releaseId")
     suspend fun deleteArtists(releaseId: Uuid)

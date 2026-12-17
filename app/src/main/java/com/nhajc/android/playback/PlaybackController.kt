@@ -8,6 +8,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AudioQuality
+import com.nhajc.android.data.model.PlaySource
+import com.nhajc.android.data.model.QueuePosition
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.QueueRepository
 import com.nhajc.android.data.repository.SettingsRepository
@@ -21,9 +23,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 @Singleton
 class PlaybackController @Inject constructor(
@@ -39,12 +43,15 @@ class PlaybackController @Inject constructor(
 
     init {
         scope.launch {
-            session.tokens.collect { tokens ->
-                if (tokens == null) {
-                    mutablePlayer.value?.stop()
-                    mutablePlayer.value?.clearMediaItems()
+            session.activeAccountId.combine(player) { actor, current -> actor to current }
+                .collect { (actor, current) ->
+                    if (current == null) return@collect
+                    val previous = current.currentMediaItem?.playbackEntry()?.actor
+                    if (actor == null || (previous != null && previous != actor)) {
+                        current.stop()
+                        current.clearMediaItems()
+                    }
                 }
-            }
         }
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
@@ -55,25 +62,30 @@ class PlaybackController @Inject constructor(
         )
     }
 
-    suspend fun play(songs: List<Song>, startIndex: Int) {
+    suspend fun play(songs: List<Song>, startIndex: Int, source: PlaySource? = null) {
         if (songs.isEmpty()) {
             return
         }
 
+        val actor = session.activeAccountId.first() ?: return
         val player = player.filterNotNull().first()
-        if (session.tokens.first() == null) return
-        val quality = settingsRepository.audioQuality.first()
+        session.accountMutex.withLock {
+            if (session.activeAccountId.first() != actor) return@withLock
+            val quality = settingsRepository.audioQuality.first()
 
-        queueRepository.replace(songs)
+            queueRepository.replace(songs, source)
+            val items = queueRepository.songs().map { it.asMediaItem(quality) }
+            if (items.isEmpty()) return@withLock
 
-        val items = queueRepository.songs().map { it.asMediaItem(quality) }
-
-        player.setMediaItems(items, startIndex, 0L)
-        player.prepare()
-        player.play()
+            val index = startIndex.coerceIn(items.indices)
+            queueRepository.savePosition(QueuePosition(index))
+            player.setMediaItems(items.withPlaybackContext(actor, source), index, 0L)
+            player.prepare()
+            player.play()
+        }
     }
 
-    suspend fun shuffle(songs: List<Song>) {
+    suspend fun shuffle(songs: List<Song>, source: PlaySource? = null) {
         if (songs.isEmpty()) {
             return
         }
@@ -81,7 +93,7 @@ class PlaybackController @Inject constructor(
         val player = player.filterNotNull().first()
 
         player.shuffleModeEnabled = true
-        play(songs, songs.indices.random())
+        play(songs, songs.indices.random(), source)
     }
 
     private fun onConnected(controller: MediaController) {
@@ -115,21 +127,21 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    private suspend fun restore(player: Player) {
-        if (session.tokens.first() == null) return
+    private suspend fun restore(player: Player) = session.accountMutex.withLock {
+        if (player.mediaItemCount > 0) return@withLock
+        val actor = session.activeAccountId.first() ?: return@withLock
         val saved = queueRepository.saved()
 
         if (saved.songs.isEmpty()) {
-            return
+            return@withLock
         }
 
         val quality = settingsRepository.audioQuality.first()
         val items = saved.songs.map { it.asMediaItem(quality) }
 
-        player.setMediaItems(
-            items,
-            saved.position.index.coerceIn(items.indices),
-            saved.position.positionMs.coerceAtLeast(0)
-        )
+        val index = saved.position.index.coerceIn(items.indices)
+        val position = saved.position.positionMs.coerceAtLeast(0)
+        val continuingIndex = index.takeIf { saved.position.started && saved.position.index == index }
+        player.setMediaItems(items.withPlaybackContext(actor, saved.source, continuingIndex), index, position)
     }
 }

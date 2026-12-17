@@ -9,6 +9,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,9 +20,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import com.nhajc.android.data.repository.OfflineArtwork
+import java.io.File
+
+internal val LocalOfflineArtwork = staticCompositionLocalOf<OfflineArtwork?> { null }
 
 @Composable
 fun CoverImage(
@@ -45,20 +55,36 @@ fun CoverImage(
         )
 
         if (url != null) {
-            val cacheKey = url.substringBefore('?')
+            val artwork = LocalOfflineArtwork.current
+            val accountId = artwork?.account?.collectAsStateWithLifecycle(initialValue = null)?.value
+            key(url, accountId) {
+                val source = if (artwork != null && accountId != null) {
+                    val revision by artwork.revision.collectAsStateWithLifecycle()
+                    val resolved by produceState<Any?>(null, revision) {
+                        value = artwork.resolve(accountId, url) ?: url
+                    }
+                    resolved
+                } else {
+                    url
+                }
 
-            val request = ImageRequest.Builder(context)
-                .data(url)
-                .memoryCacheKey(cacheKey)
-                .diskCacheKey(cacheKey)
-                .build()
+                if (source != null) {
+                    val cacheKey = url.substringBefore('?')
+                    val request = ImageRequest.Builder(context).data(source)
+                    if (source is File) {
+                        request.memoryCachePolicy(CachePolicy.DISABLED)
+                    } else {
+                        request.memoryCacheKey(cacheKey).diskCacheKey(cacheKey)
+                    }
 
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+                    AsyncImage(
+                        model = request.build(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
         }
     }
 }

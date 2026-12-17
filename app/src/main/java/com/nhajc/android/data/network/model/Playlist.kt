@@ -10,7 +10,7 @@ data class PlaylistRequest(
     val title: String,
     val isPrivate: Boolean,
     val songIds: List<Uuid>,
-    val revision: Long? = null
+    val updatedAt: Instant? = null
 )
 
 @Serializable
@@ -22,9 +22,10 @@ data class PlaylistSummaryResponse(
     val isPrivate: Boolean,
     val owner: UserSummaryResponse,
     val songCount: Int,
-    val lastActivityAt: Instant?
-) : SearchItemResponse,
-    LibraryItemResponse
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant,
+    val savedAt: Instant? = null
+) : TypedItemResponse
 
 @Serializable
 data class PlaylistResponse(
@@ -36,5 +37,6 @@ data class PlaylistResponse(
     val songCount: Int,
     val lastActivityAt: Instant?,
     val songs: List<SongResponse>,
-    val revision: Long = 0
+    val updatedAt: Instant,
+    val savedAt: Instant? = null
 )

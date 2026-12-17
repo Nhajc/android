@@ -50,6 +50,7 @@
     <string name="error_session_ended">Your session has ended. Log in again.</string>
     <string name="error_network">Can\'t reach Nhajc. Try again.</string>
     <string name="error_server">Nhajc is having problems. Try again later.</string>
+    <string name="error_playlist_songs_unavailable">None of the songs in this playlist are available to copy.</string>
     <string name="error_playlist_limit">You can have up to 200 playlists.</string>
     <string name="error_playlist_full">A playlist can have up to 1000 songs.</string>
     <string name="error_forbidden">Only the playlist owner can make this change.</string>
@@ -105,6 +106,7 @@
     <string name="playlist_private_description">Only you can view it. It will be removed from other users\' saved playlists.</string>
     <string name="playlist_public_description">Anyone signed in can view this playlist.</string>
     <string name="playlist_save_changes">Save changes</string>
+    <string name="playlist_unavailable">No longer available</string>
     <string name="playlist_saving_changes">Saving…</string>
     <string name="delete_playlist">Delete playlist</string>
     <string name="delete_playlist_message">Delete "%1$s"? This can\'t be undone.</string>

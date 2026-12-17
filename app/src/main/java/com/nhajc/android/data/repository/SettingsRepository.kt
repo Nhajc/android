@@ -3,6 +3,7 @@ package com.nhajc.android.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -38,6 +39,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     private val downloadSortKey = stringPreferencesKey("download_sort")
     private val queueIndexKey = intPreferencesKey("queue_index")
     private val queuePositionKey = longPreferencesKey("queue_position")
+    private val queueStartedKey = booleanPreferencesKey("queue_started")
 
     private val preferences: Flow<Preferences> = dataStore.data.catch { exception ->
         if (exception is IOException) {
@@ -78,7 +80,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val queuePosition: Flow<QueuePosition> = preferences.map { values ->
         QueuePosition(
             index = values[queueIndexKey] ?: 0,
-            positionMs = values[queuePositionKey] ?: 0
+            positionMs = values[queuePositionKey] ?: 0,
+            started = values[queueStartedKey] ?: false
         )
     }
 
@@ -118,6 +121,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { values ->
             values[queueIndexKey] = position.index
             values[queuePositionKey] = position.positionMs
+            values[queueStartedKey] = position.started
         }
     }
 

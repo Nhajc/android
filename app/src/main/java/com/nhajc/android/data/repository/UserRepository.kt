@@ -13,9 +13,9 @@ import com.nhajc.android.data.network.AuthApi
 import com.nhajc.android.data.network.UserApi
 import com.nhajc.android.data.network.model.AuthResponse
 import com.nhajc.android.data.network.model.LoginRequest
+import com.nhajc.android.data.network.model.ProfileRequest
 import com.nhajc.android.data.network.model.RefreshTokenRequest
 import com.nhajc.android.data.network.model.RegisterRequest
-import com.nhajc.android.data.network.model.UpdateProfileRequest
 import com.nhajc.android.data.network.model.UserResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -40,7 +41,8 @@ class UserRepository @Inject constructor(
     private val session: SessionDataStore,
     private val database: AppDatabase,
     @ApplicationContext private val context: Context,
-    private val downloads: DownloadRepository
+    private val downloads: DownloadRepository,
+    private val artwork: OfflineArtwork
 ) {
     val isLoggedIn: Flow<Boolean> = session.tokens.map { tokens -> tokens != null }
 
@@ -62,13 +64,13 @@ class UserRepository @Inject constructor(
         start(response)
     }
 
-    suspend fun refreshUser() {
+    suspend fun refreshUser() = session.withAccount {
         val response = call { userApi.getMe() }
 
         session.saveUser(response.asModel())
     }
 
-    suspend fun updateAvatar(uri: Uri?) {
+    suspend fun updateAvatar(uri: Uri?) = session.withAccount {
         val avatar = if (uri == null) {
             null
         } else {
@@ -76,30 +78,32 @@ class UserRepository @Inject constructor(
         }
 
         val response = call(badRequest = AppError.INVALID_AVATAR) {
-            userApi.updateMe(UpdateProfileRequest, avatar)
+            userApi.updateMe(ProfileRequest, avatar)
         }
 
         session.saveUser(response.asModel())
     }
 
-    suspend fun logout() {
-        val tokens = session.tokens.first() ?: return
-
+    suspend fun logout() = session.accountMutex.withLock {
+        val tokens = session.tokens.first() ?: return@withLock
         try {
             call { authApi.logout(RefreshTokenRequest(tokens.refreshToken)) }
         } catch (exception: AppException) {
             Log.w(TAG, "Logout request failed, clearing tokens anyway", exception)
         }
-
-        downloads.clearForLogout()
         session.clearTokens()
     }
 
-    private suspend fun start(response: AuthResponse) {
+    private suspend fun start(response: AuthResponse) = session.accountMutex.withLock {
         val previousUser = session.user.first()
 
         if (previousUser != null && previousUser.id != response.user.id) {
-            downloads.clearForLogout()
+            try {
+                artwork.clear(previousUser.id)
+            } catch (exception: IOException) {
+                throw AppException(AppError.SERVER, exception)
+            }
+            downloads.clearForAccountChange()
             database.clearAllTables()
         }
 

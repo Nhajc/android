@@ -22,7 +22,9 @@ data class SongInfo(
     val searchTitle: String,
     val trackNumber: Int,
     val durationSeconds: Int,
-    val favoritedAt: Instant?
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant? = null,
+    val favoritedAt: Instant? = null
 )
 
 @Entity(
@@ -113,8 +115,9 @@ fun SongWithArtists.asModel(): Song {
         releaseId = song.info.releaseId,
         releaseTitle = song.info.releaseTitle,
         coverUrl = song.info.coverUrl,
-        isFavorite = song.info.favoritedAt != null,
+        lastActivityAt = song.info.lastActivityAt,
+        favoritedAt = song.info.favoritedAt,
         fileQuality = song.fileQuality,
-        isDownloaded = song.downloadedAt != null
+        downloadedAt = song.downloadedAt
     )
 }

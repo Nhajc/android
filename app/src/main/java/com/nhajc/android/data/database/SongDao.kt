@@ -19,11 +19,20 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SongDao {
+    @Query("SELECT * FROM Songs WHERE id IN (:ids)")
+    suspend fun existing(ids: List<Uuid>): List<SongEntity>
+
+    @Query("SELECT id FROM Songs WHERE releaseId = :releaseId")
+    suspend fun songIdsForRelease(releaseId: Uuid): List<Uuid>
+
+    @Query("SELECT songId FROM PlaylistSongs WHERE playlistId = :playlistId")
+    suspend fun songIdsForPlaylist(playlistId: Uuid): List<Uuid>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM WantedSongs WHERE id = :id)")
+    suspend fun isWanted(id: Uuid): Boolean
+
     @Query("DELETE FROM Songs WHERE id = :id")
     suspend fun delete(id: Uuid)
-
-    @Query("SELECT id FROM Songs WHERE releaseId = :id")
-    suspend fun releaseSongIds(id: Uuid): List<Uuid>
 
     @Query("DELETE FROM Songs WHERE releaseId = :id")
     suspend fun deleteReleaseSongs(id: Uuid)
@@ -41,11 +50,21 @@ interface SongDao {
     @Query("SELECT * FROM Songs WHERE id = :id")
     fun observe(id: Uuid): Flow<SongWithArtists?>
 
-    @Query("UPDATE Songs SET favoritedAt = NULL")
-    suspend fun clearFavoritedAt()
+    @Query("UPDATE Songs SET favoritedAt = NULL, lastActivityAt = NULL")
+    suspend fun clearLastActivityAt()
 
-    @Query("UPDATE Songs SET favoritedAt = :favoritedAt WHERE id = :id")
-    suspend fun setFavoritedAt(id: Uuid, favoritedAt: Instant?)
+    @Query("UPDATE Songs SET favoritedAt = NULL, lastActivityAt = NULL WHERE id = :id")
+    suspend fun clearMembership(id: Uuid)
+
+    @Query(
+        """
+        UPDATE Songs
+        SET favoritedAt = :time, lastActivityAt = :time, updatedAt = NULL
+        WHERE id = :id
+        AND favoritedAt IS NULL
+        """
+    )
+    suspend fun markSaved(id: Uuid, time: Instant)
 
     @Query("UPDATE Songs SET downloadChoice = :downloadChoice WHERE id = :id")
     suspend fun setDownloadChoice(id: Uuid, downloadChoice: DownloadChoice)

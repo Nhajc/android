@@ -65,6 +65,7 @@ import com.nhajc.android.ui.common.SaveButton
 import com.nhajc.android.ui.common.SongRow
 import com.nhajc.android.ui.common.message
 import com.nhajc.android.ui.theme.NhajcTheme
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 @Composable
@@ -274,7 +275,11 @@ private fun PlaylistContent(
     onSongDownloadClick: (Song) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val subtitle = pluralStringResource(R.plurals.playlist_subtitle, songs.size, songs.size)
+    val subtitle = if (playlist.isRemoteRemoved) {
+        stringResource(R.string.playlist_unavailable)
+    } else {
+        pluralStringResource(R.plurals.playlist_subtitle, songs.size, songs.size)
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -467,6 +472,7 @@ private fun PlaylistScreenPreview() {
     )
 
     val songs = listOf("Static Bloom", "Night Relay", "Orange Wire").mapIndexed { index, title ->
+        val favoritedAt = Instant.fromEpochMilliseconds(0).takeIf { index == 1 }
         Song(
             id = Uuid.random(),
             title = title,
@@ -476,9 +482,8 @@ private fun PlaylistScreenPreview() {
             releaseId = Uuid.random(),
             releaseTitle = "Glass Antenna",
             coverUrl = null,
-            isFavorite = index == 1,
-            fileQuality = null,
-            isDownloaded = false
+            lastActivityAt = favoritedAt,
+            favoritedAt = favoritedAt
         )
     }
 

@@ -651,13 +651,8 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
         genreJob = viewModelScope.launch {
             mutableState.update { it.copy(loadingGenres = true, error = null) }
             try {
-                val result = if (state.value.page ==
-                    AdminPage.GENRES
-                ) {
-                    repository.findGenres(state.value.genreQuery, page)
-                } else {
-                    repository.getGenres(page)
-                }
+                val query = state.value.genreQuery.takeIf { state.value.page == AdminPage.GENRES }
+                val result = repository.findGenres(query, page)
                 mutableState.update {
                     it.copy(
                         genres = (

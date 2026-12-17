@@ -62,7 +62,7 @@ class PlayerViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                libraryRepository.setFavorite(song.id, !song.isFavorite)
+                libraryRepository.setFavorite(song, !song.isFavorited)
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             } finally {

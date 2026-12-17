@@ -30,8 +30,10 @@ data class SongSummaryResponse(
     val durationSeconds: Int,
     val trackNumber: Int,
     val artists: List<ArtistSummaryResponse>,
-    val favoritedAt: Instant?,
-    val description: String? = null
+    val lastActivityAt: Instant?,
+    val description: String? = null,
+    val updatedAt: Instant,
+    val favoritedAt: Instant? = null
 )
 
 @Serializable
@@ -42,8 +44,11 @@ data class SongResponse(
     val durationSeconds: Int,
     val trackNumber: Int,
     val artists: List<ArtistSummaryResponse>,
-    val favoritedAt: Instant?,
+    val lastActivityAt: Instant?,
     val releaseId: Uuid,
     val releaseTitle: String,
-    val coverUrl: String?
-) : SearchItemResponse
+    val coverUrl: String?,
+    val updatedAt: Instant,
+    val favoritedAt: Instant? = null,
+    val description: String? = null
+) : TypedItemResponse

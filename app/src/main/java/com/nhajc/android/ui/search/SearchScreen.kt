@@ -57,7 +57,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nhajc.android.R
-import com.nhajc.android.data.model.SearchCategory
+import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
 import com.nhajc.android.data.model.SearchItemViewModel
 import com.nhajc.android.data.model.SearchViewModel
@@ -68,7 +68,7 @@ import com.nhajc.android.ui.theme.NhajcTheme
 fun SearchScreen(
     model: SearchViewModel,
     onQueryChange: (String) -> Unit,
-    onCategoryChange: (SearchCategory) -> Unit,
+    onCategoryChange: (ItemType?) -> Unit,
     onSubmit: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -112,10 +112,10 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                SearchCategory.entries.forEach { category ->
+                ItemType.entries.forEach { category ->
                     FilterChip(
-                        selected = category in model.categories,
-                        onClick = { onCategoryChange(category) },
+                        selected = category == model.category,
+                        onClick = { onCategoryChange(category.takeUnless { it == model.category }) },
                         label = { Text(category.label()) }
                     )
                 }
@@ -164,10 +164,10 @@ fun SearchScreen(
                             items(model.items, key = { "${it.category}:${it.id}" }) { item ->
                                 SearchResultRow(item, onClick = {
                                     when (item.category) {
-                                        SearchCategory.ARTIST -> onArtistClick(item)
-                                        SearchCategory.RELEASE -> onReleaseClick(item)
-                                        SearchCategory.PLAYLIST -> onPlaylistClick(item)
-                                        else -> onSongClick(item)
+                                        ItemType.ARTIST -> onArtistClick(item)
+                                        ItemType.RELEASE -> onReleaseClick(item)
+                                        ItemType.PLAYLIST -> onPlaylistClick(item)
+                                        ItemType.SONG -> onSongClick(item)
                                     }
                                 })
                             }
@@ -246,14 +246,14 @@ private fun SearchWelcome() {
 private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = item.song != null || item.category != SearchCategory.SONG, onClick = onClick)
+            .clickable(enabled = item.song != null || item.category != ItemType.SONG, onClick = onClick)
             .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             Modifier.size(64.dp)
-                .clip(if (item.category == SearchCategory.ARTIST) CircleShape else RoundedCornerShape(12.dp))
+                .clip(if (item.category == ItemType.ARTIST) CircleShape else RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -285,21 +285,21 @@ private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
             val detail = when (item.category) {
-                SearchCategory.SONG -> item.artists.joinToString(", ")
+                ItemType.SONG -> item.artists.joinToString(", ")
 
-                SearchCategory.RELEASE -> listOfNotNull(
+                ItemType.RELEASE -> listOfNotNull(
                     item.artists.joinToString(", ").takeIf { it.isNotBlank() },
                     item.songCount?.let { pluralStringResource(R.plurals.search_song_count, it, it) }
                 ).joinToString(" · ")
 
-                SearchCategory.PLAYLIST -> listOfNotNull(
+                ItemType.PLAYLIST -> listOfNotNull(
                     item.ownerName,
                     item.songCount?.let {
                         pluralStringResource(R.plurals.search_song_count, it, it)
                     }
                 ).joinToString(" · ")
 
-                SearchCategory.ARTIST -> ""
+                ItemType.ARTIST -> ""
             }
             if (detail.isNotBlank()) {
                 Text(
@@ -341,20 +341,20 @@ private fun SearchMessage(title: String, description: String, onRetry: (() -> Un
 }
 
 @Composable
-internal fun SearchCategory.label(): String = stringResource(
+internal fun ItemType.label(): String = stringResource(
     when (this) {
-        SearchCategory.SONG -> R.string.search_songs
-        SearchCategory.RELEASE -> R.string.search_releases
-        SearchCategory.PLAYLIST -> R.string.search_playlists
-        SearchCategory.ARTIST -> R.string.search_artists
+        ItemType.SONG -> R.string.search_songs
+        ItemType.RELEASE -> R.string.search_releases
+        ItemType.PLAYLIST -> R.string.search_playlists
+        ItemType.ARTIST -> R.string.search_artists
     }
 )
 
-private fun SearchCategory.icon(): ImageVector = when (this) {
-    SearchCategory.SONG -> Icons.Default.MusicNote
-    SearchCategory.RELEASE -> Icons.Default.Album
-    SearchCategory.PLAYLIST -> Icons.AutoMirrored.Filled.QueueMusic
-    SearchCategory.ARTIST -> Icons.Default.Person
+private fun ItemType.icon(): ImageVector = when (this) {
+    ItemType.SONG -> Icons.Default.MusicNote
+    ItemType.RELEASE -> Icons.Default.Album
+    ItemType.PLAYLIST -> Icons.AutoMirrored.Filled.QueueMusic
+    ItemType.ARTIST -> Icons.Default.Person
 }
 
 @Composable

@@ -29,7 +29,7 @@ import com.nhajc.android.data.database.model.WantedSongView
         QueueItemEntity::class
     ],
     views = [WantedSongView::class],
-    version = 1
+    version = 2
 )
 @ColumnTypeConverters(Converters::class)
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)

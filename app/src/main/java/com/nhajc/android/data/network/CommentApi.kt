@@ -2,7 +2,7 @@ package com.nhajc.android.data.network
 
 import com.nhajc.android.data.network.model.CommentRequest
 import com.nhajc.android.data.network.model.CommentResponse
-import com.nhajc.android.data.network.model.PageResponse
+import com.nhajc.android.data.network.model.Slice
 import kotlin.uuid.Uuid
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -17,14 +17,14 @@ interface CommentApi {
         @Path("id") songId: Uuid,
         @Query("page") page: Int,
         @Query("size") size: Int
-    ): PageResponse<CommentResponse>
+    ): Slice<CommentResponse>
 
     @GET("comments/{id}/replies")
     suspend fun getReplies(
         @Path("id") commentId: Uuid,
         @Query("page") page: Int,
         @Query("size") size: Int
-    ): PageResponse<CommentResponse>
+    ): Slice<CommentResponse>
 
     @POST("songs/{id}/comments")
     suspend fun createComment(@Path("id") songId: Uuid, @Body request: CommentRequest): CommentResponse

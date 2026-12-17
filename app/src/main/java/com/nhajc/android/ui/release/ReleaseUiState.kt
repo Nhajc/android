@@ -13,8 +13,12 @@ data class ReleaseUiState(
     val error: AppError? = null
 ) {
     val canDownload: Boolean
-        get() = songs.any { it.fileQuality == null }
+        get() = if (canRemoveDownload) {
+            songs.any { !it.isDownloaded && it.id !in downloadProgress }
+        } else {
+            songs.isNotEmpty()
+        }
 
     val canRemoveDownload: Boolean
-        get() = songs.any { it.fileQuality != null }
+        get() = release?.isDownloadSelected == true
 }

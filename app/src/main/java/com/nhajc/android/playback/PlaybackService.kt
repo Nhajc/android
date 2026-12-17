@@ -5,8 +5,10 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -15,20 +17,27 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import androidx.room3.withWriteTransaction
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.datastore.SessionDataStore
+import com.nhajc.android.data.model.PlaySourceType
 import com.nhajc.android.data.model.QueuePosition
+import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.QueueRepository
 import com.nhajc.android.data.repository.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlin.time.Clock
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
 @OptIn(UnstableApi::class)
@@ -47,11 +56,18 @@ class PlaybackService : MediaLibraryService() {
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
-    lateinit var sessionDataStore: SessionDataStore
+    lateinit var downloads: DownloadRepository
+
+    @Inject
+    lateinit var database: AppDatabase
+
+    @Inject
+    lateinit var account: SessionDataStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var session: MediaLibrarySession? = null
+    private val queueListener = QueueListener()
 
     override fun onCreate() {
         super.onCreate()
@@ -74,7 +90,7 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
-        player.addListener(PositionSaver(player))
+        player.addListener(queueListener)
 
         session = MediaLibrarySession.Builder(this, player, SessionCallback()).build()
     }
@@ -106,30 +122,94 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun savePosition(player: Player) {
-        val position = QueuePosition(player.currentMediaItemIndex, player.currentPosition)
+        val entry = player.currentMediaItem?.playbackEntry() ?: return
+        val position = QueuePosition(player.currentMediaItemIndex, player.currentPosition, queueListener.started)
 
-        scope.launch { queueRepository.savePosition(position) }
+        scope.launch {
+            account.accountMutex.withLock {
+                if (account.activeAccountId.first() != entry.actor) return@withLock
+                if (player.currentMediaItem?.playbackEntry()?.id != entry.id) return@withLock
+                queueRepository.savePosition(position)
+            }
+        }
     }
 
-    private inner class PositionSaver(private val player: Player) : Player.Listener {
+    private inner class QueueListener : Player.Listener {
+        private var entryId: String? = null
+        var started = false
+            private set
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            savePosition(player)
+            val entry = mediaItem?.playbackEntry()
+            if (entry?.id != entryId || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                started =
+                    entry != null && entry.continuing && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+                entryId = entry?.id
+            }
         }
 
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) {
+        override fun onPlayerError(error: PlaybackException) {
+            val response = error.cause as? HttpDataSource.InvalidResponseCodeException ?: return
+            // API 404 confirms a catalog takedown. Storage and network failures can be temporary.
+            if (response.responseCode != 404 || response.headerFields.keys.none { it.equals("X-Request-ID", true) }) {
+                return
+            }
+            val player = session?.player ?: return
+            val item = player.currentMediaItem ?: return
+            val songId = Uuid.parseOrNull(item.mediaId) ?: return
+            val entry = item.playbackEntry() ?: return
+            scope.launch {
+                account.accountMutex.withLock {
+                    if (account.activeAccountId.first() != entry.actor) return@withLock
+                    database.songDao().delete(songId)
+                    downloads.removeSongs(setOf(songId))
+                    for (index in player.mediaItemCount - 1 downTo 0) {
+                        if (player.getMediaItemAt(index).mediaId == item.mediaId) player.removeMediaItem(index)
+                    }
+                    if (player.mediaItemCount > 0 && player.playerError == error) player.prepare()
+                }
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) started = false
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            val startedNow = player.isPlaying && !started && recordStart(player.currentMediaItem)
+            if (startedNow) started = true
+            if (startedNow || events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_IS_PLAYING_CHANGED
+                )
+            ) {
                 savePosition(player)
             }
         }
 
-        override fun onPositionDiscontinuity(
-            oldPosition: Player.PositionInfo,
-            newPosition: Player.PositionInfo,
-            reason: Int
-        ) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                savePosition(player)
+        private fun recordStart(item: MediaItem?): Boolean {
+            val entry = item?.playbackEntry() ?: return false
+            val songId = Uuid.parseOrNull(item.mediaId) ?: return false
+            val time = Clock.System.now()
+            scope.launch {
+                account.accountMutex.withLock {
+                    if (account.activeAccountId.first() != entry.actor) return@withLock
+                    database.withWriteTransaction {
+                        val library = database.libraryDao()
+                        library.playFavorite(songId, time)
+                        library.playCredits(songId, time)
+                        val source = entry.source
+                        if (source != null) {
+                            when (source.type) {
+                                PlaySourceType.RELEASE -> library.playRelease(source.id, time)
+                                PlaySourceType.PLAYLIST -> library.playPlaylist(source.id, time)
+                            }
+                        }
+                    }
+                }
             }
+            return true
         }
     }
 
@@ -142,24 +222,27 @@ class PlaybackService : MediaLibraryService() {
             val future = SettableFuture.create<MediaItemsWithStartPosition>()
 
             scope.launch {
-                if (sessionDataStore.tokens.first() == null) {
-                    future.setException(IllegalStateException("Sign in to resume playback"))
-                    return@launch
-                }
-
-                val saved = queueRepository.saved()
-                val quality = settingsRepository.audioQuality.first()
-
-                if (saved.songs.isEmpty()) {
-                    future.setException(IllegalStateException("No saved queue"))
-                } else {
+                account.accountMutex.withLock {
+                    val actor = account.activeAccountId.first()
+                    if (actor == null) {
+                        future.setException(IllegalStateException("Sign in to resume playback"))
+                        return@withLock
+                    }
+                    val saved = queueRepository.saved()
+                    if (saved.songs.isEmpty()) {
+                        future.setException(IllegalStateException("No saved queue"))
+                        return@withLock
+                    }
+                    val quality = settingsRepository.audioQuality.first()
                     val items = saved.songs.map { it.asMediaItem(quality) }
-
+                    val index = saved.position.index.coerceIn(items.indices)
+                    val position = saved.position.positionMs.coerceAtLeast(0)
+                    val continuingIndex = index.takeIf { saved.position.started && saved.position.index == index }
                     future.set(
                         MediaItemsWithStartPosition(
-                            items,
-                            saved.position.index.coerceIn(items.indices),
-                            saved.position.positionMs.coerceAtLeast(0)
+                            items.withPlaybackContext(actor, saved.source, continuingIndex),
+                            index,
+                            position
                         )
                     )
                 }

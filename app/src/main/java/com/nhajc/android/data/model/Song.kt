@@ -1,5 +1,6 @@
 package com.nhajc.android.data.model
 
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 data class Song(
@@ -11,7 +12,11 @@ data class Song(
     val releaseId: Uuid,
     val releaseTitle: String,
     val coverUrl: String?,
-    val isFavorite: Boolean,
-    val fileQuality: AudioQuality?,
-    val isDownloaded: Boolean
-)
+    val lastActivityAt: Instant? = null,
+    val favoritedAt: Instant? = null,
+    val fileQuality: AudioQuality? = null,
+    val downloadedAt: Instant? = null
+) {
+    val isFavorited: Boolean get() = favoritedAt != null
+    val isDownloaded: Boolean get() = downloadedAt != null
+}

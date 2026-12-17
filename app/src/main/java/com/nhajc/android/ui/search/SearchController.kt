@@ -1,6 +1,6 @@
 package com.nhajc.android.ui.search
 
-import com.nhajc.android.data.model.SearchCategory
+import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
 import com.nhajc.android.data.model.SearchViewModel
 import com.nhajc.android.data.repository.SearchRepository
@@ -20,25 +20,22 @@ class SearchController(
     private val repository: SearchRepository,
     private val scope: CoroutineScope,
     query: String = "",
-    categories: Set<SearchCategory> = emptySet(),
+    category: ItemType? = null,
     private val debounceMillis: Long = 350
 ) {
     private val mutableModel = MutableStateFlow(
-        SearchViewModel(query = query, categories = categories)
+        SearchViewModel(query = query, category = category)
     )
     val model = mutableModel.asStateFlow()
     private var searchJob: Job? = null
-
     fun updateQuery(query: String) {
         mutableModel.value = model.value.copy(query = query)
         search(debounceMillis)
     }
 
-    fun selectCategory(category: SearchCategory) {
-        val selected = model.value.categories
-        mutableModel.value = model.value.copy(
-            categories = if (category in selected) selected - category else selected + category
-        )
+    fun selectCategory(category: ItemType?) {
+        if (model.value.category == category) return
+        mutableModel.value = model.value.copy(category = category)
         search(0)
     }
 
@@ -66,7 +63,7 @@ class SearchController(
         searchJob = scope.launch {
             try {
                 delay(waitMillis)
-                val result = repository.search(query, snapshot.categories)
+                val result = repository.search(query, snapshot.category)
                 currentCoroutineContext().ensureActive()
                 mutableModel.value = model.value.copy(
                     items = result.items,
@@ -90,7 +87,7 @@ class SearchController(
         mutableModel.value = snapshot.copy(isLoadingMore = true, error = null)
         searchJob = scope.launch {
             try {
-                val result = repository.search(snapshot.query.trim(), snapshot.categories, snapshot.page + 1)
+                val result = repository.search(snapshot.query.trim(), snapshot.category, snapshot.page + 1)
                 currentCoroutineContext().ensureActive()
                 mutableModel.value = model.value.copy(
                     items = (snapshot.items + result.items).distinctBy { it.category to it.id },

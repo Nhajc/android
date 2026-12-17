@@ -319,6 +319,7 @@ private fun LibraryContent(
 ) {
     val view = uiState.settings.view
     val isFiltered = uiState.query.isNotBlank()
+    val unavailable = stringResource(R.string.playlist_unavailable)
 
     when (uiState.settings.tab) {
         LibraryTab.RELEASES -> PagedMediaItems(
@@ -335,7 +336,7 @@ private fun LibraryContent(
             view = view,
             emptyText = emptyText(isFiltered, R.string.empty_playlists),
             key = { it.id.toString() },
-            entry = { playlist -> playlist.entry() },
+            entry = { playlist -> playlist.entry(unavailable) },
             onItemClick = onPlaylistClick
         )
 
@@ -373,7 +374,12 @@ private fun Release.entry(): MediaEntry {
     return MediaEntry(title, subtitle, coverUrl, Icons.Outlined.Album)
 }
 
-private fun Playlist.entry() = MediaEntry(title, owner.username, coverUrl, Icons.AutoMirrored.Outlined.QueueMusic)
+private fun Playlist.entry(unavailable: String) = MediaEntry(
+    title,
+    if (isRemoteRemoved) unavailable else owner.username,
+    coverUrl,
+    Icons.AutoMirrored.Outlined.QueueMusic
+)
 
 private fun ArtistSummary.entry() = MediaEntry(name, null, avatarUrl, Icons.Outlined.Person, isRound = true)
 

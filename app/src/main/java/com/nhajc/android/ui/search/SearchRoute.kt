@@ -10,7 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nhajc.android.data.model.SearchCategory
+import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.repository.SearchRepository
 import kotlin.uuid.Uuid
 
@@ -23,13 +23,12 @@ fun SearchRoute(
     playbackViewModel: SearchPlaybackViewModel = hiltViewModel()
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var categoryNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val controller = remember(repository, scope) {
-        SearchController(repository, scope, query, categoryNames.map(SearchCategory::valueOf).toSet())
+        SearchController(repository, scope, query, categoryName?.let(ItemType::valueOf))
     }
     val model by controller.model.collectAsStateWithLifecycle()
-
     LaunchedEffect(controller) { controller.submit() }
 
     SearchScreen(
@@ -40,7 +39,7 @@ fun SearchRoute(
         },
         onCategoryChange = {
             controller.selectCategory(it)
-            categoryNames = controller.model.value.categories.map { category -> category.name }
+            categoryName = it?.name
         },
         onSubmit = controller::submit,
         onRetry = controller::retry,

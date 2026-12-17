@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.PlaySource
+import com.nhajc.android.data.model.PlaySourceType
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,7 +45,7 @@ class PlaylistViewModel @AssistedInject constructor(
         downloadRepository.progress,
         userRepository.user
     ) { current, playlist, songs, downloadProgress, user ->
-        val isOwned = playlist != null && playlist.owner.id == user?.id
+        val isOwned = playlist != null && !playlist.isRemoteRemoved && playlist.owner.id == user?.id
 
         current.copy(
             playlist = playlist,
@@ -61,7 +64,9 @@ class PlaylistViewModel @AssistedInject constructor(
 
         viewModelScope.launch {
             try {
-                playlistRepository.refresh(playlistId)
+                if (playlistRepository.playlist(playlistId).first()?.isRemoteRemoved != true) {
+                    playlistRepository.refresh(playlistId)
+                }
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             }
@@ -69,7 +74,10 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onSongClick(index: Int) {
-        viewModelScope.launch { playbackController.play(uiState.value.songs, index) }
+        val id = uiState.value.playlist?.id ?: return
+        viewModelScope.launch {
+            playbackController.play(uiState.value.songs, index, PlaySource(PlaySourceType.PLAYLIST, id))
+        }
     }
 
     fun onPlayClick() {
@@ -77,7 +85,10 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onShuffleClick() {
-        viewModelScope.launch { playbackController.shuffle(uiState.value.songs) }
+        val id = uiState.value.playlist?.id ?: return
+        viewModelScope.launch {
+            playbackController.shuffle(uiState.value.songs, PlaySource(PlaySourceType.PLAYLIST, id))
+        }
     }
 
     fun onSaveClick() {
@@ -92,7 +103,12 @@ class PlaylistViewModel @AssistedInject constructor(
 
         viewModelScope.launch {
             try {
-                playlistRepository.setSaved(playlist.id, !playlist.isSaved)
+                if (playlist.isRemoteRemoved) {
+                    playlistRepository.removeUnavailable(playlist.id)
+                    state.update { it.copy(isDeleted = true) }
+                } else {
+                    playlistRepository.setSaved(playlist.id, !playlist.isSaved)
+                }
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
@@ -104,7 +120,7 @@ class PlaylistViewModel @AssistedInject constructor(
     fun onFavoriteClick(song: Song) {
         viewModelScope.launch {
             try {
-                libraryRepository.setFavorite(song.id, !song.isFavorite)
+                libraryRepository.setFavorite(song, !song.isFavorited)
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             }

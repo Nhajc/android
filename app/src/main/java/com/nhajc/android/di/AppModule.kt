@@ -6,12 +6,12 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.nhajc.android.BuildConfig
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.ArtistDao
+import com.nhajc.android.data.database.LibraryMigration
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.datastore.sessionDataStore
 import com.nhajc.android.data.network.AdminApi
 import com.nhajc.android.data.network.ArtistApi
 import com.nhajc.android.data.network.AuthApi
-import com.nhajc.android.data.network.GenreApi
 import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.PlaylistApi
 import com.nhajc.android.data.network.ReleaseApi
@@ -103,10 +103,6 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun genreApi(retrofit: Retrofit): GenreApi = retrofit.create()
-
-    @Provides
-    @Singleton
     fun commentApi(retrofit: Retrofit): com.nhajc.android.data.network.CommentApi = retrofit.create()
 
     @Provides
@@ -132,6 +128,7 @@ object AppModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "nhajc.db")
             .setDriver(BundledSQLiteDriver())
+            .addMigrations(LibraryMigration)
             .build()
 
     @Provides

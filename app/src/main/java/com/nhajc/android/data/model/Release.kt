@@ -10,7 +10,8 @@ data class Release(
     val releaseDate: LocalDate,
     val coverUrl: String?,
     val artists: List<ArtistSummary>,
-    val isSaved: Boolean
+    val isSaved: Boolean,
+    val isDownloadSelected: Boolean = false
 )
 
 enum class ReleaseType { ALBUM, SINGLE, EP, COMPILATION, UNKNOWN }
