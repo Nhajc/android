@@ -81,7 +81,8 @@ fun SongRow(
                 SongMenuButton(
                     isFavorite = song.isFavorited,
                     isFavoriteEnabled = true,
-                    hasDownload = song.fileQuality != null,
+                    hasDownload = song.isDownloaded,
+                    downloadEnabled = downloadProgress == null,
                     onFavoriteClick = onFavoriteClick,
                     onAddToPlaylistClick = onAddToPlaylistClick,
                     onDownloadClick = onDownloadClick

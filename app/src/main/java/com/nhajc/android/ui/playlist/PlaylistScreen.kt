@@ -204,6 +204,7 @@ internal fun PlaylistScreen(
                             isOwned = uiState.isOwned,
                             canDownload = uiState.canDownload,
                             canRemoveDownload = uiState.canRemoveDownload,
+                            downloadActionsEnabled = !uiState.isDownloading,
                             onDownloadClick = onDownloadClick,
                             onRemoveDownloadClick = onRemoveDownloadClick,
                             onEditClick = onEditClick,
@@ -420,6 +421,7 @@ private fun PlaylistMenuButton(
     isOwned: Boolean,
     canDownload: Boolean,
     canRemoveDownload: Boolean,
+    downloadActionsEnabled: Boolean,
     onDownloadClick: () -> Unit,
     onRemoveDownloadClick: () -> Unit,
     onEditClick: () -> Unit,
@@ -448,6 +450,7 @@ private fun PlaylistMenuButton(
             if (canDownload) {
                 DownloadMenuItem(
                     isRemove = false,
+                    enabled = downloadActionsEnabled,
                     onClick = {
                         expanded = false
                         onDownloadClick()
@@ -458,6 +461,7 @@ private fun PlaylistMenuButton(
             if (canRemoveDownload) {
                 DownloadMenuItem(
                     isRemove = true,
+                    enabled = downloadActionsEnabled,
                     onClick = {
                         expanded = false
                         onRemoveDownloadClick()

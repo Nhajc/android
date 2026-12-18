@@ -137,6 +137,7 @@ internal fun ReleaseScreen(
                         ReleaseMenuButton(
                             canDownload = uiState.canDownload,
                             canRemoveDownload = uiState.canRemoveDownload,
+                            downloadActionsEnabled = !uiState.isDownloading,
                             onDownloadClick = onDownloadClick,
                             onRemoveDownloadClick = onRemoveDownloadClick
                         )
@@ -271,6 +272,7 @@ private fun ReleaseContent(
 private fun ReleaseMenuButton(
     canDownload: Boolean,
     canRemoveDownload: Boolean,
+    downloadActionsEnabled: Boolean,
     onDownloadClick: () -> Unit,
     onRemoveDownloadClick: () -> Unit
 ) {
@@ -288,6 +290,7 @@ private fun ReleaseMenuButton(
             if (canDownload) {
                 DownloadMenuItem(
                     isRemove = false,
+                    enabled = downloadActionsEnabled,
                     onClick = {
                         expanded = false
                         onDownloadClick()
@@ -298,6 +301,7 @@ private fun ReleaseMenuButton(
             if (canRemoveDownload) {
                 DownloadMenuItem(
                     isRemove = true,
+                    enabled = downloadActionsEnabled,
                     onClick = {
                         expanded = false
                         onRemoveDownloadClick()

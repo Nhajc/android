@@ -19,6 +19,9 @@ data class ReleaseUiState(
             songs.isNotEmpty()
         }
 
+    val isDownloading: Boolean
+        get() = songs.any { it.id in downloadProgress }
+
     val canRemoveDownload: Boolean
         get() = release?.isDownloadSelected == true
 }

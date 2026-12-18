@@ -62,6 +62,7 @@ import com.nhajc.android.R
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.ui.common.ArtistLine
 import com.nhajc.android.ui.common.CoverImage
+import com.nhajc.android.ui.common.DownloadIndicator
 import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.common.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
@@ -184,10 +185,12 @@ internal fun PlayerScreen(
                     }
                 },
                 actions = {
+                    uiState.downloadProgress?.let { DownloadIndicator(it) }
                     SongMenuButton(
                         isFavorite = song?.isFavorited == true,
                         isFavoriteEnabled = song != null && !uiState.isUpdatingFavorite,
-                        hasDownload = song?.fileQuality != null,
+                        hasDownload = song?.isDownloaded == true,
+                        downloadEnabled = song != null && uiState.downloadProgress == null,
                         onFavoriteClick = onFavoriteClick,
                         onAddToPlaylistClick = { addingSong = song },
                         onDownloadClick = onDownloadClick

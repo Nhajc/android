@@ -42,8 +42,12 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    val uiState: StateFlow<PlayerUiState> = combine(state, song) { current, song ->
-        current.copy(song = song)
+    val uiState: StateFlow<PlayerUiState> = combine(
+        state,
+        song,
+        downloadRepository.progress
+    ) { current, song, progress ->
+        current.copy(song = song, downloadProgress = song?.id?.let(progress::get))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayerUiState())
 
     fun onSongChange(mediaId: String?) {
@@ -75,7 +79,7 @@ class PlayerViewModel @Inject constructor(
         val song = uiState.value.song ?: return
 
         viewModelScope.launch {
-            downloadRepository.setSongDownloaded(song.id, song.fileQuality == null)
+            downloadRepository.setSongDownloaded(song.id, !song.isDownloaded)
         }
     }
 
