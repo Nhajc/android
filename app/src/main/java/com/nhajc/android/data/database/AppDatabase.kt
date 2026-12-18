@@ -6,6 +6,7 @@ import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import com.nhajc.android.data.database.model.ArtistEntity
+import com.nhajc.android.data.database.model.MusicMapEventEntity
 import com.nhajc.android.data.database.model.PlaylistEntity
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.QueueItemEntity
@@ -26,7 +27,7 @@ import com.nhajc.android.data.database.model.UserEntity
         PlaylistEntity::class,
         PlaylistSongCrossRef::class,
         QueueItemEntity::class,
-        MusicMapEventRow::class
+        MusicMapEventEntity::class
     ],
     version = 5
 )
