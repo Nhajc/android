@@ -25,8 +25,8 @@ import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
 import com.nhajc.android.data.network.model.SongResponse
 import com.nhajc.android.data.network.model.UserSummaryResponse
+import com.nhajc.android.data.network.networkCall
 import com.nhajc.android.playback.PlaybackController
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -40,9 +40,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
 import org.apache.commons.lang3.StringUtils
-import retrofit2.HttpException
 
 private const val PAGE_SIZE = 50
 private const val MIN_QUERY_LENGTH = 3
@@ -143,23 +141,20 @@ class LibraryRepository @Inject constructor(
     private fun <T : Any> pager(source: () -> PagingSource<Int, T>): Flow<PagingData<T>> =
         Pager(PagingConfig(pageSize = PAGE_SIZE), pagingSourceFactory = source).flow
 
-    private suspend fun <T> call(block: suspend () -> T): T {
-        try {
-            return block()
-        } catch (exception: HttpException) {
-            val error = when (exception.code()) {
-                400 -> AppError.INVALID_INPUT
-                401 -> AppError.SESSION_ENDED
-                else -> AppError.SERVER
-            }
-
-            throw AppException(error, exception)
-        } catch (exception: SerializationException) {
-            throw AppException(AppError.SERVER, exception)
-        } catch (exception: IOException) {
-            throw AppException(AppError.NETWORK, exception)
-        }
-    }
+    private suspend fun <T> call(block: suspend () -> T): T = networkCall(
+        httpError = { error ->
+            AppException(
+                when (error.code()) {
+                    400 -> AppError.INVALID_INPUT
+                    401 -> AppError.SESSION_ENDED
+                    else -> AppError.SERVER
+                },
+                error
+            )
+        },
+        serializationError = { AppException(AppError.SERVER, it) },
+        block = block
+    )
 }
 
 private fun searchKey(query: String): String? {

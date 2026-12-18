@@ -42,10 +42,10 @@ import com.nhajc.android.data.network.model.MusicPlaylistAssignments
 import com.nhajc.android.data.network.model.MusicPreferencesRequest
 import com.nhajc.android.data.network.model.MusicPreferencesResponse
 import com.nhajc.android.data.network.model.MusicRegionResponse
+import com.nhajc.android.data.network.networkCall
 import com.nhajc.android.data.network.networkJson
 import com.nhajc.android.workers.MusicMapSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -64,10 +64,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import retrofit2.HttpException
 
 @Singleton
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -148,14 +146,14 @@ class MusicMapRepository @Inject constructor(
         val actor = owner.toString()
         val key = "detail-$code-$days"
         try {
-            val data = call { api.detail(code, period(days), snapshot) }
+            val data = call { api.detail(code, period(days), snapshot?.let(Uuid::parse)) }
             dao.cache(MusicMapCache(actor, key, networkJson.encodeToString(data)))
             data.model()
         } catch (error: AppException) {
             if (error.error != AppError.NETWORK && error.error != AppError.SERVER) throw error
             val cached = dao.cache(actor, key) ?: throw error
             val data = networkJson.decodeFromString<MusicDetailResponse>(cached.payload)
-            if (data.snapshotId != snapshot) throw error
+            if (data.snapshotId?.toString() != snapshot) throw error
             data.model().copy(cached = true)
         }
     }
@@ -227,14 +225,14 @@ class MusicMapRepository @Inject constructor(
             var queued = false
             database.withWriteTransaction {
                 if (reached && progress.epoch != null && progress.confirmationId != null &&
-                    pref?.enabled == true && pref.epoch == progress.epoch
+                    pref?.enabled == true && pref.epoch.toString() == progress.epoch
                 ) {
                     val payload = MusicListenRequest(
-                        progress.eventId,
-                        progress.songId,
-                        progress.confirmationId,
-                        progress.epoch,
-                        progress.startedAt,
+                        Uuid.parse(progress.eventId),
+                        Uuid.parse(progress.songId),
+                        Uuid.parse(progress.confirmationId),
+                        Uuid.parse(progress.epoch),
+                        Instant.parse(progress.startedAt),
                         progress.elapsedMs
                     )
                     dao.enqueue(
@@ -268,7 +266,7 @@ class MusicMapRepository @Inject constructor(
             if (rows.isEmpty()) break
             val events = rows.map { networkJson.decodeFromString<MusicListenRequest>(it.payload) }
             val response = call { api.listen(MusicListenBatch(events)) }
-            val acknowledged = response.results.map { it.id }.filter { id -> rows.any { it.id == id } }
+            val acknowledged = response.results.map { it.id.toString() }.filter { id -> rows.any { it.id == id } }
             if (acknowledged.isEmpty()) throw AppException(AppError.SERVER)
             dao.acknowledge(owner, acknowledged)
         }
@@ -292,17 +290,17 @@ class MusicMapRepository @Inject constructor(
 
     suspend fun candidates(type: String, query: String): List<MusicMapCandidate> = call {
         api.candidates(type, query.trim().take(100))
-    }.map { MusicMapCandidate(Uuid.parse(it.id), it.title, it.imageUrl) }
+    }.map { MusicMapCandidate(it.id, it.title, it.imageUrl) }
 
     suspend fun assignArtist(code: String, artist: Uuid, kind: String, note: String, link: Uuid?) = call {
-        val body = MusicArtistAssignment(artist.toString(), kind, note.trim())
-        if (link == null) api.assignArtist(code, body) else api.editArtist(code, link.toString(), body)
+        val body = MusicArtistAssignment(artist, kind, note.trim())
+        if (link == null) api.assignArtist(code, body) else api.editArtist(code, link, body)
     }
 
-    suspend fun removeArtist(link: Uuid) = call { api.removeArtist(link.toString()) }
+    suspend fun removeArtist(link: Uuid) = call { api.removeArtist(link) }
 
     suspend fun playlists(code: String, ids: List<Uuid>) = call {
-        api.playlists(code, MusicPlaylistAssignments(ids.map { it.toString() }))
+        api.playlists(code, MusicPlaylistAssignments(ids))
     }
 
     suspend fun rebuild() {
@@ -314,37 +312,31 @@ class MusicMapRepository @Inject constructor(
         return "${days}d"
     }
 
-    private suspend fun <T> call(block: suspend () -> T): T = try {
-        block()
-    } catch (error: HttpException) {
-        throw AppException(
-            when (error.code()) {
-                400 -> AppError.INVALID_INPUT
-                401 -> AppError.SESSION_ENDED
-                403 -> AppError.FORBIDDEN
-                404 -> AppError.NOT_FOUND
-                409 -> AppError.CONFLICT
-                else -> AppError.SERVER
-            },
-            error
-        )
-    } catch (
-        error: IOException
-    ) {
-        throw AppException(AppError.NETWORK, error)
-    } catch (
-        error: SerializationException
-    ) {
-        throw AppException(AppError.SERVER, error)
-    }
+    private suspend fun <T> call(block: suspend () -> T): T = networkCall(
+        httpError = { error ->
+            AppException(
+                when (error.code()) {
+                    400 -> AppError.INVALID_INPUT
+                    401 -> AppError.SESSION_ENDED
+                    403 -> AppError.FORBIDDEN
+                    404 -> AppError.NOT_FOUND
+                    409 -> AppError.CONFLICT
+                    else -> AppError.SERVER
+                },
+                error
+            )
+        },
+        serializationError = { AppException(AppError.SERVER, it) },
+        block = block
+    )
 }
 
 private fun MusicRegionResponse.model() = MusicRegion(code, name, centerLat, centerLon, west, south, east, north)
 
 private fun MusicOverviewResponse.model() = MusicMapOverview(
     version,
-    snapshotId,
-    asOf?.let(Instant::parse),
+    snapshotId?.toString(),
+    asOf,
     period,
     stale,
     regions.map { MusicRegionStatus(it.code, it.intensity, it.dataStatus) }
@@ -353,30 +345,30 @@ private fun MusicOverviewResponse.model() = MusicMapOverview(
 private fun MusicPreferencesResponse.model(actor: String) = MusicMapPreferences(
     actor,
     enabled,
-    epoch,
-    confirmationId,
+    epoch?.toString(),
+    confirmationId?.toString(),
     regionCode,
-    confirmedAt?.let(Instant::parse),
-    expiresAt?.let(Instant::parse)
+    confirmedAt,
+    expiresAt
 )
 
-private fun MusicArtistResponse.model() = ArtistSummary(Uuid.parse(id), name, avatarUrl)
+private fun MusicArtistResponse.model() = ArtistSummary(id, name, avatarUrl)
 
 private fun MusicDetailResponse.model() = MusicMapDetail(
-    region.model(), snapshotId, asOf?.let(Instant::parse),
+    region.model(), snapshotId?.toString(), asOf,
     period, stale, dataStatus, intensity,
     songs.map {
         Song(
-            Uuid.parse(it.id),
+            it.id,
             it.title,
             it.trackNumber,
             it.durationSeconds,
             it.artists.map { a -> a.model() },
-            Uuid.parse(it.releaseId),
+            it.releaseId,
             it.releaseTitle,
             it.coverUrl
         )
     },
-    artists.map { MusicArtistLink(Uuid.parse(it.linkId), it.artist.model(), it.kind, it.note) },
-    playlists.map { MusicPlaylist(Uuid.parse(it.id), it.title, it.coverUrl, it.owner) }
+    artists.map { MusicArtistLink(it.linkId, it.artist.model(), it.kind, it.note) },
+    playlists.map { MusicPlaylist(it.id, it.title, it.coverUrl, it.owner) }
 )

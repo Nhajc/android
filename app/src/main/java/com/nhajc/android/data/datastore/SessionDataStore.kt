@@ -24,12 +24,19 @@ import kotlinx.coroutines.sync.withLock
 
 val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "session")
 
-data class AuthTokens(val accessToken: String, val refreshToken: String)
+data class AuthTokens(
+    val accessToken: String,
+    val refreshToken: String,
+    val sessionId: String = Uuid.random().toString()
+) {
+    override fun toString(): String = "AuthTokens(redacted)"
+}
 
 class SessionDataStore(private val dataStore: DataStore<Preferences>) {
     internal val accountMutex = Mutex()
     private val accessTokenKey = stringPreferencesKey("access_token")
     private val refreshTokenKey = stringPreferencesKey("refresh_token")
+    private val sessionIdKey = stringPreferencesKey("auth_session_id")
     private val userIdKey = stringPreferencesKey("user_id")
     private val usernameKey = stringPreferencesKey("username")
     private val emailKey = stringPreferencesKey("email")
@@ -44,16 +51,7 @@ class SessionDataStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    val tokens: Flow<AuthTokens?> = preferences.map { values ->
-        val accessToken = values[accessTokenKey]
-        val refreshToken = values[refreshTokenKey]
-
-        if (accessToken == null || refreshToken == null) {
-            null
-        } else {
-            AuthTokens(accessToken, refreshToken)
-        }
-    }
+    val tokens: Flow<AuthTokens?> = preferences.map { it.readTokens() }
 
     internal val activeAccountId: Flow<Uuid?> = preferences.map { values ->
         if (values[accessTokenKey] == null || values[refreshTokenKey] == null) {
@@ -94,9 +92,20 @@ class SessionDataStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun saveTokens(tokens: AuthTokens) {
+    internal suspend fun replaceTokens(expected: AuthTokens, replacement: AuthTokens): Boolean {
+        var replaced = false
         dataStore.edit { values ->
-            values.putTokens(tokens)
+            if (values.readTokens() == expected) {
+                values.putTokens(replacement)
+                replaced = true
+            }
+        }
+        return replaced
+    }
+
+    internal suspend fun clearTokensIfUnchanged(expected: AuthTokens) {
+        dataStore.edit { values ->
+            if (values.readTokens() == expected) values.removeTokens()
         }
     }
 
@@ -108,14 +117,27 @@ class SessionDataStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun clearTokens() {
         dataStore.edit { values ->
-            values.remove(accessTokenKey)
-            values.remove(refreshTokenKey)
+            values.removeTokens()
         }
     }
 
     private fun MutablePreferences.putTokens(tokens: AuthTokens) {
         this[accessTokenKey] = tokens.accessToken
         this[refreshTokenKey] = tokens.refreshToken
+        this[sessionIdKey] = tokens.sessionId
+    }
+
+    private fun Preferences.readTokens(): AuthTokens? {
+        val access = this[accessTokenKey] ?: return null
+        val refresh = this[refreshTokenKey] ?: return null
+        // Existing installs have no session ID; this stable fallback survives token rotation.
+        return AuthTokens(access, refresh, this[sessionIdKey] ?: refresh)
+    }
+
+    private fun MutablePreferences.removeTokens() {
+        remove(accessTokenKey)
+        remove(refreshTokenKey)
+        remove(sessionIdKey)
     }
 
     private fun MutablePreferences.putUser(user: User) {

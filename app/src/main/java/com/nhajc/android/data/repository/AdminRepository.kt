@@ -19,8 +19,7 @@ import com.nhajc.android.data.model.ArtistDraft
 import com.nhajc.android.data.model.ReleaseDraft
 import com.nhajc.android.data.model.UploadQueueItem
 import com.nhajc.android.data.network.AdminApi
-import com.nhajc.android.data.network.ArtistApi
-import com.nhajc.android.data.network.ReleaseApi
+import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.SearchApi
 import com.nhajc.android.data.network.model.ArtistRequest
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
@@ -32,28 +31,25 @@ import com.nhajc.android.data.network.model.SongRequest
 import com.nhajc.android.data.network.model.SongUploadResponse
 import com.nhajc.android.data.network.model.SongUploadsRequest
 import com.nhajc.android.data.network.model.UploadedSongDetails
+import com.nhajc.android.data.network.networkCall
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
-import kotlinx.serialization.SerializationException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import okio.BufferedSink
-import retrofit2.HttpException
 
 @Singleton
 class AdminRepository @Inject constructor(
     private val admin: AdminApi,
-    private val artists: ArtistApi,
+    private val catalog: CatalogApi,
     private val search: SearchApi,
-    private val releases: ReleaseApi,
     @ApplicationContext private val context: Context,
     private val database: com.nhajc.android.data.database.AppDatabase,
     private val releaseRepository: ReleaseRepository,
@@ -71,12 +67,12 @@ class AdminRepository @Inject constructor(
     }
 
     suspend fun getArtist(id: Uuid): AdminArtistDetail = adminCall {
-        val result = artists.getArtist(id)
+        val result = catalog.getArtist(id)
         AdminArtistDetail(AdminArtist(result.id, result.name, result.avatarUrl), result.releases.map { it.admin() })
     }
 
     suspend fun getRelease(id: Uuid): AdminReleaseDetail = adminCall {
-        val result = releases.getRelease(id)
+        val result = catalog.getRelease(id)
         AdminReleaseDetail(
             AdminRelease(
                 result.id,
@@ -162,7 +158,7 @@ class AdminRepository @Inject constructor(
         }
 
     suspend fun refreshArtistCache(id: Uuid) {
-        val result = artists.getArtist(id)
+        val result = catalog.getArtist(id)
         database.storeArtists(
             listOf(
                 com.nhajc.android.data.database.model.ArtistEntity(
@@ -407,37 +403,28 @@ class AdminRepository @Inject constructor(
     }
 }
 
-internal suspend fun <T> adminCall(conflict: AdminError = AdminError.CONFLICT, block: suspend () -> T): T = try {
-    block()
-} catch (
-    exception: CancellationException
-) {
-    throw exception
-} catch (exception: AdminException) {
-    throw exception
-} catch (exception: HttpException) {
-    throw AdminException(
-        when (exception.code()) {
-            400 -> AdminError.INVALID_INPUT
-            401 -> AdminError.UNAUTHORIZED
-            403 -> AdminError.FORBIDDEN
-            404 -> AdminError.NOT_FOUND
-            409 -> conflict
-            413 -> AdminError.TOO_LARGE
-            422 -> AdminError.UNSUPPORTED_AUDIO
-            429 -> AdminError.BUSY
-            503 -> AdminError.UNAVAILABLE
-            else -> AdminError.SERVER
-        },
-        exception
-    )
-} catch (
-    exception: SerializationException
-) {
-    throw AdminException(AdminError.SERVER, exception)
-} catch (exception: IOException) {
-    throw AdminException(AdminError.NETWORK, exception)
-}
+internal suspend fun <T> adminCall(conflict: AdminError = AdminError.CONFLICT, block: suspend () -> T): T = networkCall(
+    httpError = { error ->
+        AdminException(
+            when (error.code()) {
+                400 -> AdminError.INVALID_INPUT
+                401 -> AdminError.UNAUTHORIZED
+                403 -> AdminError.FORBIDDEN
+                404 -> AdminError.NOT_FOUND
+                409 -> conflict
+                413 -> AdminError.TOO_LARGE
+                422 -> AdminError.UNSUPPORTED_AUDIO
+                429 -> AdminError.BUSY
+                503 -> AdminError.UNAVAILABLE
+                else -> AdminError.SERVER
+            },
+            error
+        )
+    },
+    networkError = { AdminException(AdminError.NETWORK, it) },
+    serializationError = { AdminException(AdminError.SERVER, it) },
+    block = block
+)
 
 private fun ArtistSummaryResponse.admin() = AdminArtist(id, name, avatarUrl)
 

@@ -3,10 +3,7 @@ package com.nhajc.android.data.repository
 import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
 import com.nhajc.android.data.model.SearchPageViewModel
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.SerializationException
-import retrofit2.HttpException
+import com.nhajc.android.data.network.networkCall
 
 interface SearchRepository {
     suspend fun search(query: String, category: ItemType? = null, page: Int = 0, size: Int = 20): SearchPageViewModel
@@ -22,21 +19,18 @@ internal fun validateSearch(query: String, page: Int, size: Int): String {
     return trimmed
 }
 
-internal suspend fun <T> repositoryCall(block: suspend () -> T): T = try {
-    block()
-} catch (exception: CancellationException) {
-    throw exception
-} catch (exception: SearchRepositoryException) {
-    throw exception
-} catch (exception: HttpException) {
-    val reason = when (exception.code()) {
-        401, 403 -> SearchError.UNAUTHORIZED
-        400 -> SearchError.INVALID_QUERY
-        else -> SearchError.SERVER
-    }
-    throw SearchRepositoryException(reason, exception)
-} catch (exception: SerializationException) {
-    throw SearchRepositoryException(SearchError.INVALID_RESPONSE, exception)
-} catch (exception: IOException) {
-    throw SearchRepositoryException(SearchError.NETWORK, exception)
-}
+internal suspend fun <T> repositoryCall(block: suspend () -> T): T = networkCall(
+    httpError = { error ->
+        SearchRepositoryException(
+            when (error.code()) {
+                401, 403 -> SearchError.UNAUTHORIZED
+                400 -> SearchError.INVALID_QUERY
+                else -> SearchError.SERVER
+            },
+            error
+        )
+    },
+    networkError = { SearchRepositoryException(SearchError.NETWORK, it) },
+    serializationError = { SearchRepositoryException(SearchError.INVALID_RESPONSE, it) },
+    block = block
+)

@@ -4,3 +4,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface TypedItemResponse
+
+@Serializable
+data object UnknownItem : TypedItemResponse
