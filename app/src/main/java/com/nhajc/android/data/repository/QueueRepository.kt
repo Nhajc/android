@@ -56,7 +56,7 @@ class QueueRepository @Inject constructor(
 }
 
 // Call inside the transaction that stores the song's new membership or queue entry.
-internal suspend fun AppDatabase.cacheSongsIfMissing(songs: List<Song>) {
+suspend fun AppDatabase.cacheSongsIfMissing(songs: List<Song>) {
     val artists = mutableListOf<ArtistEntity>()
     val credits = mutableListOf<SongArtistCrossRef>()
 
@@ -78,7 +78,7 @@ internal suspend fun AppDatabase.cacheSongsIfMissing(songs: List<Song>) {
     songDao().insertArtistsIfMissing(credits)
 }
 
-internal fun Song.asInfo() = SongInfo(
+private fun Song.asInfo() = SongInfo(
     id = id,
     releaseId = releaseId,
     releaseTitle = releaseTitle,

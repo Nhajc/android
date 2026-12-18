@@ -403,7 +403,7 @@ class AdminRepository @Inject constructor(
     }
 }
 
-internal suspend fun <T> adminCall(conflict: AdminError = AdminError.CONFLICT, block: suspend () -> T): T = networkCall(
+private suspend fun <T> adminCall(conflict: AdminError = AdminError.CONFLICT, block: suspend () -> T): T = networkCall(
     httpError = { error ->
         AdminException(
             when (error.code()) {

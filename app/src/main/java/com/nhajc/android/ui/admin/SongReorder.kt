@@ -43,7 +43,7 @@ import com.nhajc.android.data.model.AdminSong
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
 
-internal class SongDragState(private val list: LazyListState) {
+class SongDragState(private val list: LazyListState) {
     var draggedId by mutableStateOf<Uuid?>(null)
         private set
     private var distance by mutableFloatStateOf(0f)
@@ -109,7 +109,7 @@ internal class SongDragState(private val list: LazyListState) {
 }
 
 @Composable
-internal fun rememberSongDragState(list: LazyListState, onMove: (Uuid, Uuid) -> Unit): SongDragState {
+fun rememberSongDragState(list: LazyListState, onMove: (Uuid, Uuid) -> Unit): SongDragState {
     val state = remember(list) { SongDragState(list) }
     SideEffect { state.move = onMove }
     LaunchedEffect(state.draggedId) {
@@ -124,7 +124,7 @@ internal fun rememberSongDragState(list: LazyListState, onMove: (Uuid, Uuid) -> 
 }
 
 @Composable
-internal fun ReorderSongRow(
+fun ReorderSongRow(
     song: AdminSong,
     position: Int,
     previous: Uuid?,

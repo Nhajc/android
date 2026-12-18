@@ -35,15 +35,15 @@ class OfflineArtwork @Inject constructor(
     @Named("base") private val client: OkHttpClient,
     private val session: AccountSession
 ) {
-    internal val account = session.activeAccountId
+    val account = session.activeAccountId
     private val updates = MutableStateFlow(0)
-    internal val revision = updates.asStateFlow()
+    val revision = updates.asStateFlow()
 
-    internal suspend fun resolve(accountId: Uuid, url: String): File? = withContext(Dispatchers.IO) {
+    suspend fun resolve(accountId: Uuid, url: String): File? = withContext(Dispatchers.IO) {
         cachedFile(accountId, url)?.file
     }
 
-    internal suspend fun fetch(accountId: Uuid, url: String) {
+    suspend fun fetch(accountId: Uuid, url: String) {
         try {
             val image = withContext(Dispatchers.IO) {
                 if (cachedFile(accountId, url) != null) return@withContext null
@@ -78,11 +78,11 @@ class OfflineArtwork @Inject constructor(
         }
     }
 
-    internal suspend fun cachedCover(accountId: Uuid, url: String?): CachedCover? =
+    suspend fun cachedCover(accountId: Uuid, url: String?): CachedCover? =
         withContext(Dispatchers.IO) { url?.let { cachedFile(accountId, it) } }
 
     // The caller holds the account lock while it creates and replaces the playlist.
-    internal suspend fun storeCopy(accountId: Uuid, url: String, cover: CachedCover) {
+    suspend fun storeCopy(accountId: Uuid, url: String, cover: CachedCover) {
         try {
             withContext(Dispatchers.IO) {
                 write(fileFor(accountId, url, cover.format), cover.file.readBytes())
@@ -92,7 +92,7 @@ class OfflineArtwork @Inject constructor(
         }
     }
 
-    internal suspend fun clear(accountId: Uuid) = withContext(Dispatchers.IO) {
+    suspend fun clear(accountId: Uuid) = withContext(Dispatchers.IO) {
         if (!directory(accountId).deleteRecursively()) {
             throw IOException("Could not clear offline artwork for the previous account")
         }
@@ -132,14 +132,14 @@ class OfflineArtwork @Inject constructor(
     }
 }
 
-internal enum class CoverFormat(val extension: String, val mime: String) {
+enum class CoverFormat(val extension: String, val mime: String) {
     JPEG("jpg", "image/jpeg"),
     PNG("png", "image/png")
 }
 
 private data class CoverBytes(val bytes: ByteArray, val format: CoverFormat)
 
-internal data class CachedCover(val file: File, val format: CoverFormat) {
+data class CachedCover(val file: File, val format: CoverFormat) {
     fun asPart(): MultipartBody.Part = MultipartBody.Part.createFormData(
         "file",
         "cover.${format.extension}",

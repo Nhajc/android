@@ -87,7 +87,7 @@ fun ArtistScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ArtistScreen(
+private fun ArtistScreen(
     uiState: ArtistUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,

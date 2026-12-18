@@ -114,7 +114,7 @@ fun LibraryScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LibraryScreen(
+private fun LibraryScreen(
     uiState: LibraryUiState,
     releases: LazyPagingItems<Release>,
     playlists: LazyPagingItems<Playlist>,

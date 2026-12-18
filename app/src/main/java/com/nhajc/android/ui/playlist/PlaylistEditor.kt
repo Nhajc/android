@@ -49,7 +49,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-internal fun PlaylistEditor(
+fun PlaylistEditor(
     draft: PlaylistEdit?,
     loading: Boolean,
     saving: Boolean,

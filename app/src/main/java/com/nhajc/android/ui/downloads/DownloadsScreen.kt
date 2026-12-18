@@ -58,7 +58,7 @@ fun DownloadsScreen(onBack: () -> Unit, viewModel: DownloadsViewModel = hiltView
 }
 
 @Composable
-internal fun DownloadsScreen(
+private fun DownloadsScreen(
     uiState: DownloadsUiState,
     songs: LazyPagingItems<Song>,
     onSortChange: (DownloadSort) -> Unit,

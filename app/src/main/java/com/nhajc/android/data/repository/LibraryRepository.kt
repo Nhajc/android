@@ -147,7 +147,7 @@ class LibraryRepository @Inject constructor(
     }
 
     // Called while holding the account lock.
-    internal suspend fun removeUnavailableSongs(ids: Set<Uuid>) = withContext(NonCancellable) {
+    suspend fun removeUnavailableSongs(ids: Set<Uuid>) = withContext(NonCancellable) {
         database.withWriteTransaction {
             ids.chunked(500).forEach { songDao.deleteByIds(it) }
         }
@@ -189,11 +189,11 @@ private fun searchKey(query: String): String? {
     return searchText(trimmed)
 }
 
-internal fun searchText(text: String): String = StringUtils.stripAccents(text).lowercase()
+fun searchText(text: String): String = StringUtils.stripAccents(text).lowercase()
 
-internal fun UserSummaryResponse.asEntity() = UserEntity(id = id, username = username, avatarUrl = avatarUrl)
+fun UserSummaryResponse.asEntity() = UserEntity(id = id, username = username, avatarUrl = avatarUrl)
 
-internal fun ArtistSummaryResponse.asEntity() = ArtistEntity(
+fun ArtistSummaryResponse.asEntity() = ArtistEntity(
     id = id,
     name = name,
     searchName = searchText(name),
@@ -203,7 +203,7 @@ internal fun ArtistSummaryResponse.asEntity() = ArtistEntity(
     followedAt = followedAt
 )
 
-internal fun SongResponse.asInfo() = SongInfo(
+fun SongResponse.asInfo() = SongInfo(
     id = id,
     releaseId = releaseId,
     releaseTitle = releaseTitle,

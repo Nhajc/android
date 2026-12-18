@@ -56,7 +56,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 private val MAP_COLORS = arrayOf("#52617A", "#397BAB", "#219DAB", "#20C39B", "#F1CC65")
 
 @Composable
-internal fun VietnamMap(
+fun VietnamMap(
     regions: List<MusicRegion>,
     statuses: List<MusicRegionStatus>,
     selected: String,

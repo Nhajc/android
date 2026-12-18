@@ -119,7 +119,7 @@ fun AdminRoute(onExit: () -> Unit, onBusyChanged: (Boolean) -> Unit = {}, viewMo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBack: () -> Unit) {
+private fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBack: () -> Unit) {
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { onEvent(AdminEvent.FileSelected(it, true)) }
     }
@@ -1185,7 +1185,7 @@ private fun ReleaseType.label() = when (this) {
     ReleaseType.UNKNOWN -> R.string.admin_unknown_type
 }
 
-internal fun AdminError.message() = when (this) {
+fun AdminError.message() = when (this) {
     AdminError.ARTIST_IN_USE -> R.string.manage_artist_in_use
     AdminError.INVALID_INPUT -> R.string.admin_invalid_input
     AdminError.INVALID_DATE -> R.string.admin_invalid_date

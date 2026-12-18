@@ -153,7 +153,7 @@ fun MainNavigation(searchRepository: SearchRepository, viewModel: MainNavigation
 }
 
 @Composable
-internal fun MainNavigationContent(searchRepository: SearchRepository, isAdmin: Boolean) {
+private fun MainNavigationContent(searchRepository: SearchRepository, isAdmin: Boolean) {
     val backStack = rememberNavBackStack(HomeNavKey)
     var adminBusy by remember { mutableStateOf(false) }
     val destinations = TopLevelDestination.entries.filter { destination ->

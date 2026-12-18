@@ -116,7 +116,7 @@ class ReleaseRepository @Inject constructor(
     )
 }
 
-internal fun ReleaseResponse.asInfo() = ReleaseInfo(
+fun ReleaseResponse.asInfo() = ReleaseInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),
@@ -129,7 +129,7 @@ internal fun ReleaseResponse.asInfo() = ReleaseInfo(
     songCount = songCount
 )
 
-internal fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
+fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
     id = id,
     releaseId = release.id,
     releaseTitle = release.title,
