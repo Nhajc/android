@@ -49,7 +49,7 @@ class DownloadsViewModel @Inject constructor(
     ) { current, settings, downloadProgress ->
         current.copy(
             sort = settings.downloadSort,
-            view = settings.view,
+            view = settings.downloadView,
             downloadProgress = downloadProgress
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
@@ -77,7 +77,7 @@ class DownloadsViewModel @Inject constructor(
         val current = uiState.value.view
         val next = views[(current.ordinal + 1) % views.size]
 
-        viewModelScope.launch { settingsRepository.setLibraryView(next) }
+        viewModelScope.launch { settingsRepository.setDownloadView(next) }
     }
 
     fun onSearchOpen() {

@@ -185,7 +185,7 @@ internal fun PlayerScreen(
                 },
                 actions = {
                     SongMenuButton(
-                        isFavorite = song?.isFavorite == true,
+                        isFavorite = song?.isFavorited == true,
                         isFavoriteEnabled = song != null && !uiState.isUpdatingFavorite,
                         hasDownload = song?.fileQuality != null,
                         onFavoriteClick = onFavoriteClick,
@@ -242,7 +242,7 @@ internal fun PlayerScreen(
                 }
 
                 FavoriteButton(
-                    isFavorite = song?.isFavorite == true,
+                    isFavorite = song?.isFavorited == true,
                     enabled = song != null && !uiState.isUpdatingFavorite,
                     onClick = onFavoriteClick
                 )

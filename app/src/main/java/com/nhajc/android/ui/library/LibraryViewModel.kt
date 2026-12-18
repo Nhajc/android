@@ -89,6 +89,16 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun onToggleFavorite(song: Song) {
+        viewModelScope.launch {
+            try {
+                libraryRepository.setFavorite(song, !song.isFavorited)
+            } catch (exception: AppException) {
+                state.update { it.copy(error = exception.error) }
+            }
+        }
+    }
+
     fun onTabSelect(tab: LibraryTab) {
         viewModelScope.launch { settingsRepository.setLibraryTab(tab) }
     }
@@ -110,10 +120,10 @@ class LibraryViewModel @Inject constructor(
 
     fun onViewChange() {
         val views = LibraryView.entries
-        val current = uiState.value.settings.view
-        val next = views[(current.ordinal + 1) % views.size]
+        val settings = uiState.value.settings
+        val next = views[(settings.view.ordinal + 1) % views.size]
 
-        viewModelScope.launch { settingsRepository.setLibraryView(next) }
+        viewModelScope.launch { settingsRepository.setLibraryView(settings.tab, next) }
     }
 
     fun onSearchOpen() {

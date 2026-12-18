@@ -17,7 +17,9 @@ data class PlaylistInfo(
     val ownerId: Uuid,
     val isPrivate: Boolean,
     val coverUrl: String?,
-    val lastActivityAt: Instant?
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant? = null,
+    val savedAt: Instant? = null
 )
 
 @Entity(
@@ -75,5 +77,7 @@ fun PlaylistWithOwner.asModel(): Playlist = Playlist(
     coverUrl = playlist.info.coverUrl,
     isPrivate = playlist.info.isPrivate,
     owner = owner.asModel(),
-    isSaved = playlist.info.lastActivityAt != null
+    isSaved = playlist.info.savedAt != null,
+    isRemoteRemoved = playlist.isRemoteRemoved,
+    isDownloadSelected = playlist.downloadedAt != null
 )

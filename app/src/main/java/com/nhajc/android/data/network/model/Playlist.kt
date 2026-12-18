@@ -6,7 +6,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class PlaylistRequest(val title: String, val isPrivate: Boolean, val songIds: List<Uuid>)
+data class PlaylistRequest(
+    val title: String,
+    val isPrivate: Boolean,
+    val songIds: List<Uuid>,
+    val updatedAt: Instant? = null
+)
 
 @Serializable
 @SerialName("PLAYLIST")
@@ -17,9 +22,10 @@ data class PlaylistSummaryResponse(
     val isPrivate: Boolean,
     val owner: UserSummaryResponse,
     val songCount: Int,
-    val lastActivityAt: Instant?
-) : SearchItemResponse,
-    LibraryItemResponse
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant,
+    val savedAt: Instant? = null
+) : TypedItemResponse
 
 @Serializable
 data class PlaylistResponse(
@@ -30,5 +36,7 @@ data class PlaylistResponse(
     val owner: UserSummaryResponse,
     val songCount: Int,
     val lastActivityAt: Instant?,
-    val songs: List<SongResponse>
+    val songs: List<SongResponse>,
+    val updatedAt: Instant,
+    val savedAt: Instant? = null
 )

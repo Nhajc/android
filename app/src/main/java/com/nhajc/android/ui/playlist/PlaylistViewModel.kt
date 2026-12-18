@@ -1,8 +1,13 @@
 package com.nhajc.android.ui.playlist
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.PlaySource
+import com.nhajc.android.data.model.PlaySourceType
+import com.nhajc.android.data.model.PlaylistEdit
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
@@ -14,10 +19,14 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,6 +41,7 @@ class PlaylistViewModel @AssistedInject constructor(
     userRepository: UserRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(PlaylistUiState())
+    private var editLoadJob: Job? = null
 
     val uiState: StateFlow<PlaylistUiState> = combine(
         state,
@@ -40,7 +50,7 @@ class PlaylistViewModel @AssistedInject constructor(
         downloadRepository.progress,
         userRepository.user
     ) { current, playlist, songs, downloadProgress, user ->
-        val isOwned = playlist != null && playlist.owner.id == user?.id
+        val isOwned = playlist != null && !playlist.isRemoteRemoved && playlist.owner.id == user?.id
 
         current.copy(
             playlist = playlist,
@@ -59,7 +69,9 @@ class PlaylistViewModel @AssistedInject constructor(
 
         viewModelScope.launch {
             try {
-                playlistRepository.refresh(playlistId)
+                if (playlistRepository.playlist(playlistId).first()?.isRemoteRemoved != true) {
+                    playlistRepository.refresh(playlistId)
+                }
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             }
@@ -67,7 +79,10 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onSongClick(index: Int) {
-        viewModelScope.launch { playbackController.play(uiState.value.songs, index) }
+        val id = uiState.value.playlist?.id ?: return
+        viewModelScope.launch {
+            playbackController.play(uiState.value.songs, index, PlaySource(PlaySourceType.PLAYLIST, id))
+        }
     }
 
     fun onPlayClick() {
@@ -75,7 +90,10 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onShuffleClick() {
-        viewModelScope.launch { playbackController.shuffle(uiState.value.songs) }
+        val id = uiState.value.playlist?.id ?: return
+        viewModelScope.launch {
+            playbackController.shuffle(uiState.value.songs, PlaySource(PlaySourceType.PLAYLIST, id))
+        }
     }
 
     fun onSaveClick() {
@@ -90,7 +108,12 @@ class PlaylistViewModel @AssistedInject constructor(
 
         viewModelScope.launch {
             try {
-                playlistRepository.setSaved(playlist.id, !playlist.isSaved)
+                if (playlist.isRemoteRemoved) {
+                    playlistRepository.removeUnavailable(playlist.id)
+                    state.update { it.copy(isDeleted = true) }
+                } else {
+                    playlistRepository.setSaved(playlist.id, !playlist.isSaved)
+                }
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
@@ -102,7 +125,7 @@ class PlaylistViewModel @AssistedInject constructor(
     fun onFavoriteClick(song: Song) {
         viewModelScope.launch {
             try {
-                libraryRepository.setFavorite(song.id, !song.isFavorite)
+                libraryRepository.setFavorite(song, !song.isFavorited)
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             }
@@ -136,7 +159,133 @@ class PlaylistViewModel @AssistedInject constructor(
         viewModelScope.launch { downloadRepository.setPlaylistDownloaded(playlistId, false) }
     }
 
+    fun onEditClick() {
+        val current = state.value
+        if (!uiState.value.isOwned || current.isEditOpen || current.isDeleting || current.isDeleteOpen ||
+            current.isSavingEdit
+        ) {
+            return
+        }
+
+        state.update { it.copy(isEditOpen = true) }
+        loadEditor()
+    }
+
+    fun loadEditor() {
+        val current = state.value
+        if (!current.isEditOpen || current.loadingEdit || current.isSavingEdit || !uiState.value.isOwned) return
+
+        state.update { it.copy(loadingEdit = true, editError = null) }
+        editLoadJob = viewModelScope.launch {
+            try {
+                val draft = playlistRepository.beginEdit(playlistId)
+                ensureActive()
+                state.update {
+                    it.copy(originalEdit = draft, editDraft = draft, loadingEdit = false, editNeedsReload = false)
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: AppException) {
+                state.update { it.copy(editError = exception.error, loadingEdit = false) }
+            } catch (_: Exception) {
+                state.update { it.copy(editError = AppError.SERVER, loadingEdit = false) }
+            }
+        }
+    }
+
+    fun onEditImage(uri: Uri) = updateDraft { it.copy(image = uri) }
+
+    fun onEditRemove(id: Uuid) = updateDraft { draft ->
+        draft.copy(songs = draft.songs.filterNot { it.id == id })
+    }
+
+    fun onEditMove(id: Uuid, target: Uuid) = updateDraft { draft ->
+        val from = draft.songs.indexOfFirst { it.id == id }
+        val to = draft.songs.indexOfFirst { it.id == target }
+        if (from < 0 || to < 0 || from == to) {
+            draft
+        } else {
+            val songs = draft.songs.toMutableList()
+            songs.add(to, songs.removeAt(from))
+            draft.copy(songs = songs)
+        }
+    }
+
+    fun onCopyClick() {
+        if (state.value.isSavingEdit) return
+        state.update { it.copy(isSavingEdit = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val copied = playlistRepository.saveCopy(playlistId)
+                state.update { it.copy(copiedId = copied) }
+            } catch (
+                exception: AppException
+            ) {
+                state.update { it.copy(error = exception.error) }
+            } finally {
+                state.update { it.copy(isSavingEdit = false) }
+            }
+        }
+    }
+
+    fun onEditTitleChange(title: String) = updateDraft { it.copy(title = title) }
+
+    fun onEditPrivacyChange(isPrivate: Boolean) = updateDraft { it.copy(isPrivate = isPrivate) }
+
+    private fun updateDraft(transform: (PlaylistEdit) -> PlaylistEdit) {
+        state.update { current ->
+            val draft = current.editDraft
+            if (draft == null || !current.isEditOpen || current.isSavingEdit || current.loadingEdit) {
+                current
+            } else {
+                current.copy(editDraft = transform(draft))
+            }
+        }
+    }
+
+    fun onEditDismiss() {
+        if (state.value.isSavingEdit) return
+        editLoadJob?.cancel()
+        state.update { it.withClosedEditor() }
+    }
+
+    fun onEditConfirm() {
+        val current = state.value
+        val draft = current.editDraft ?: return
+        if (!current.canSaveEdit || !uiState.value.isOwned) return
+
+        state.update { it.copy(isSavingEdit = true, editError = null) }
+        viewModelScope.launch {
+            try {
+                playlistRepository.updateFull(playlistId, draft)
+                state.update { it.withClosedEditor() }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: AppException) {
+                state.update {
+                    it.copy(editError = exception.error, editNeedsReload = exception.error == AppError.CONFLICT)
+                }
+            } catch (_: Exception) {
+                state.update { it.copy(editError = AppError.SERVER) }
+            } finally {
+                state.update { it.copy(isSavingEdit = false) }
+            }
+        }
+    }
+
+    private fun PlaylistUiState.withClosedEditor() = copy(
+        isEditOpen = false,
+        originalEdit = null,
+        editDraft = null,
+        loadingEdit = false,
+        editNeedsReload = false,
+        editError = null
+    )
+
     fun onDeleteClick() {
+        if (!uiState.value.isOwned || state.value.isEditOpen || state.value.isSavingEdit) {
+            return
+        }
         state.update { it.copy(isDeleteOpen = true) }
     }
 
@@ -149,7 +298,7 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onDeleteConfirm() {
-        if (state.value.isDeleting) {
+        if (!uiState.value.isOwned || !state.value.isDeleteOpen || state.value.isDeleting || state.value.isSavingEdit) {
             return
         }
 

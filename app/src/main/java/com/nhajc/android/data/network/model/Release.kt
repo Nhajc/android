@@ -26,9 +26,10 @@ data class ReleaseSummaryResponse(
     val releaseDate: LocalDate,
     val songCount: Int,
     val artists: List<ArtistSummaryResponse>,
-    val lastActivityAt: Instant?
-) : SearchItemResponse,
-    LibraryItemResponse
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant,
+    val savedAt: Instant? = null
+) : TypedItemResponse
 
 @Serializable
 data class ReleaseResponse(
@@ -40,5 +41,8 @@ data class ReleaseResponse(
     val songCount: Int,
     val artists: List<ArtistSummaryResponse>,
     val lastActivityAt: Instant?,
-    val songs: List<SongSummaryResponse>
+    val updatedAt: Instant,
+    val savedAt: Instant? = null,
+    val songs: List<SongSummaryResponse>,
+    val genreIds: List<Uuid> = emptyList()
 )

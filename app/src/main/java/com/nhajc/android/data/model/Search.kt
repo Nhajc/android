@@ -1,7 +1,5 @@
 package com.nhajc.android.data.model
 
-enum class SearchCategory { RELEASE, PLAYLIST, ARTIST, SONG }
-
 enum class SearchError {
     NETWORK,
     UNAUTHORIZED,
@@ -14,7 +12,7 @@ enum class SearchError {
 // Presentation models deliberately contain no network DTOs or database entities.
 data class SearchItemViewModel(
     val id: String,
-    val category: SearchCategory,
+    val category: ItemType,
     val title: String,
     val imageUrl: String? = null,
     val artists: List<String> = emptyList(),
@@ -29,7 +27,7 @@ data class SearchPageViewModel(val items: List<SearchItemViewModel>, val page: I
 
 data class SearchViewModel(
     val query: String = "",
-    val categories: Set<SearchCategory> = emptySet(),
+    val category: ItemType? = null,
     val items: List<SearchItemViewModel> = emptyList(),
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,

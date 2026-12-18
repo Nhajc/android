@@ -8,6 +8,7 @@ import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.asModel
+import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.Release
@@ -16,22 +17,28 @@ import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.ReleaseApi
 import com.nhajc.android.data.network.model.ReleaseResponse
 import com.nhajc.android.data.network.model.SongSummaryResponse
+import com.nhajc.android.playback.PlaybackController
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 
 @Singleton
 class ReleaseRepository @Inject constructor(
     private val releaseApi: ReleaseApi,
     private val libraryApi: LibraryApi,
-    private val database: AppDatabase
+    private val session: SessionDataStore,
+    private val database: AppDatabase,
+    private val downloads: DownloadRepository,
+    private val playback: Provider<PlaybackController>
 ) {
-    private val artistDao = database.artistDao()
     private val releaseDao = database.releaseDao()
     private val songDao = database.songDao()
 
@@ -39,7 +46,7 @@ class ReleaseRepository @Inject constructor(
 
     fun songs(id: Uuid): Flow<List<Song>> = releaseDao.observeSongs(id).map { songs -> songs.map { it.asModel() } }
 
-    suspend fun refresh(id: Uuid) {
+    suspend fun refresh(id: Uuid) = session.withAccount {
         val release = call { releaseApi.getRelease(id) }
 
         val artists = mutableMapOf<Uuid, ArtistEntity>()
@@ -54,10 +61,10 @@ class ReleaseRepository @Inject constructor(
             }
         }
 
-        database.withWriteTransaction {
-            artistDao.upsert(artists.values.toList())
-            releaseDao.upsertFromServer(listOf(release.asInfo()))
-            songDao.upsertFromServer(release.songs.map { it.asInfo(release) })
+        val removed = database.withWriteTransaction {
+            database.storeArtists(artists.values.toList())
+            database.storeReleases(emptyList(), listOf(release.asInfo()))
+            database.storeSongs(release.songs.map { it.asInfo(release) })
 
             val releaseCredits = release.artists.mapIndexed { position, artist ->
                 ReleaseArtistCrossRef(release.id, artist.id, position)
@@ -72,26 +79,28 @@ class ReleaseRepository @Inject constructor(
 
                 songDao.replaceArtists(song.id, songCredits)
             }
+
+            val ids = release.songs.mapTo(HashSet()) { it.id }
+            val stale = songDao.songIdsForRelease(id).filterNot { it in ids }.toSet()
+            for (songId in stale) songDao.delete(songId)
+            stale
+        }
+        if (removed.isNotEmpty()) {
+            downloads.removeSongs(removed)
+            withContext(Dispatchers.Main.immediate) {
+                playback.get().removeSongs(removed)
+            }
         }
     }
 
-    suspend fun setSaved(id: Uuid, isSaved: Boolean) {
+    suspend fun setSaved(id: Uuid, isSaved: Boolean) = session.withAccount {
         if (isSaved) {
             call { libraryApi.saveRelease(id) }
+            releaseDao.markSaved(id, Clock.System.now())
         } else {
             call { libraryApi.unsaveRelease(id) }
-        }
-
-        val lastActivityAt = if (isSaved) {
-            Clock.System.now()
-        } else {
-            null
-        }
-
-        database.withWriteTransaction {
-            releaseDao.setLastActivityAt(id, lastActivityAt)
-
-            if (!isSaved) {
+            database.withWriteTransaction {
+                releaseDao.clearMembership(id)
                 releaseDao.setDownloadedAt(id, null)
             }
         }
@@ -114,17 +123,20 @@ class ReleaseRepository @Inject constructor(
     }
 }
 
-private fun ReleaseResponse.asInfo() = ReleaseInfo(
+internal fun ReleaseResponse.asInfo() = ReleaseInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),
     releaseType = releaseType,
     releaseDate = releaseDate,
     coverUrl = coverUrl,
-    lastActivityAt = lastActivityAt
+    lastActivityAt = lastActivityAt,
+    updatedAt = updatedAt,
+    savedAt = savedAt,
+    songCount = songCount
 )
 
-private fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
+internal fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
     id = id,
     releaseId = release.id,
     releaseTitle = release.title,
@@ -133,5 +145,7 @@ private fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
     searchTitle = searchText(title),
     trackNumber = trackNumber,
     durationSeconds = durationSeconds,
+    lastActivityAt = lastActivityAt,
+    updatedAt = updatedAt,
     favoritedAt = favoritedAt
 )

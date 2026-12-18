@@ -39,8 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,10 +60,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nhajc.android.R
-import com.nhajc.android.data.model.SearchCategory
+import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
 import com.nhajc.android.data.model.SearchItemViewModel
 import com.nhajc.android.data.model.SearchViewModel
+import com.nhajc.android.data.model.Song
+import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.theme.NhajcTheme
 
 // Pure view: all data arrives as presentation models; no DTO, API or entity imports.
@@ -68,17 +73,24 @@ import com.nhajc.android.ui.theme.NhajcTheme
 fun SearchScreen(
     model: SearchViewModel,
     onQueryChange: (String) -> Unit,
-    onCategoryChange: (SearchCategory) -> Unit,
+    onCategoryChange: (ItemType?) -> Unit,
     onSubmit: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onSongClick: (SearchItemViewModel) -> Unit = {},
     onArtistClick: (SearchItemViewModel) -> Unit = {},
     onReleaseClick: (SearchItemViewModel) -> Unit = {},
-    onPlaylistClick: (SearchItemViewModel) -> Unit = {}
+    onPlaylistClick: (SearchItemViewModel) -> Unit = {},
+    songActions: SearchSongActions = SearchSongActions(),
+    onToggleFavorite: (Song) -> Unit = {},
+    onAddToPlaylist: (Song) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
-    Scaffold(modifier = Modifier.fillMaxSize().imePadding()) { padding ->
+    Scaffold(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Text(
                 stringResource(R.string.search_title),
@@ -112,10 +124,10 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                SearchCategory.entries.forEach { category ->
+                ItemType.entries.forEach { category ->
                     FilterChip(
-                        selected = category in model.categories,
-                        onClick = { onCategoryChange(category) },
+                        selected = category == model.category,
+                        onClick = { onCategoryChange(category.takeUnless { it == model.category }) },
                         label = { Text(category.label()) }
                     )
                 }
@@ -162,14 +174,27 @@ fun SearchScreen(
                                 Spacer(Modifier.height(8.dp))
                             }
                             items(model.items, key = { "${it.category}:${it.id}" }) { item ->
-                                SearchResultRow(item, onClick = {
-                                    when (item.category) {
-                                        SearchCategory.ARTIST -> onArtistClick(item)
-                                        SearchCategory.RELEASE -> onReleaseClick(item)
-                                        SearchCategory.PLAYLIST -> onPlaylistClick(item)
-                                        else -> onSongClick(item)
+                                SearchResultRow(
+                                    item = item,
+                                    onClick = {
+                                        when (item.category) {
+                                            ItemType.ARTIST -> onArtistClick(item)
+                                            ItemType.RELEASE -> onReleaseClick(item)
+                                            ItemType.PLAYLIST -> onPlaylistClick(item)
+                                            ItemType.SONG -> onSongClick(item)
+                                        }
+                                    },
+                                    actions = {
+                                        item.song?.let { song ->
+                                            SongMenuButton(
+                                                isFavorite = song.isFavorited,
+                                                isFavoriteEnabled = song.id !in songActions.updating,
+                                                onFavoriteClick = { onToggleFavorite(song) },
+                                                onAddToPlaylistClick = { onAddToPlaylist(song) }
+                                            )
+                                        }
                                     }
-                                })
+                                )
                             }
                         }
                         if (model.error != null) {
@@ -243,17 +268,17 @@ private fun SearchWelcome() {
 }
 
 @Composable
-private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit) {
+private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit, actions: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = item.song != null || item.category != SearchCategory.SONG, onClick = onClick)
+            .clickable(enabled = item.song != null || item.category != ItemType.SONG, onClick = onClick)
             .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             Modifier.size(64.dp)
-                .clip(if (item.category == SearchCategory.ARTIST) CircleShape else RoundedCornerShape(12.dp))
+                .clip(if (item.category == ItemType.ARTIST) CircleShape else RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
@@ -285,21 +310,21 @@ private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
             val detail = when (item.category) {
-                SearchCategory.SONG -> item.artists.joinToString(", ")
+                ItemType.SONG -> item.artists.joinToString(", ")
 
-                SearchCategory.RELEASE -> listOfNotNull(
+                ItemType.RELEASE -> listOfNotNull(
                     item.artists.joinToString(", ").takeIf { it.isNotBlank() },
                     item.songCount?.let { pluralStringResource(R.plurals.search_song_count, it, it) }
                 ).joinToString(" · ")
 
-                SearchCategory.PLAYLIST -> listOfNotNull(
+                ItemType.PLAYLIST -> listOfNotNull(
                     item.ownerName,
                     item.songCount?.let {
                         pluralStringResource(R.plurals.search_song_count, it, it)
                     }
                 ).joinToString(" · ")
 
-                SearchCategory.ARTIST -> ""
+                ItemType.ARTIST -> ""
             }
             if (detail.isNotBlank()) {
                 Text(
@@ -318,6 +343,7 @@ private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        actions()
     }
 }
 
@@ -341,20 +367,20 @@ private fun SearchMessage(title: String, description: String, onRetry: (() -> Un
 }
 
 @Composable
-internal fun SearchCategory.label(): String = stringResource(
+internal fun ItemType.label(): String = stringResource(
     when (this) {
-        SearchCategory.SONG -> R.string.search_songs
-        SearchCategory.RELEASE -> R.string.search_releases
-        SearchCategory.PLAYLIST -> R.string.search_playlists
-        SearchCategory.ARTIST -> R.string.search_artists
+        ItemType.SONG -> R.string.search_songs
+        ItemType.RELEASE -> R.string.search_releases
+        ItemType.PLAYLIST -> R.string.search_playlists
+        ItemType.ARTIST -> R.string.search_artists
     }
 )
 
-private fun SearchCategory.icon(): ImageVector = when (this) {
-    SearchCategory.SONG -> Icons.Default.MusicNote
-    SearchCategory.RELEASE -> Icons.Default.Album
-    SearchCategory.PLAYLIST -> Icons.AutoMirrored.Filled.QueueMusic
-    SearchCategory.ARTIST -> Icons.Default.Person
+private fun ItemType.icon(): ImageVector = when (this) {
+    ItemType.SONG -> Icons.Default.MusicNote
+    ItemType.RELEASE -> Icons.Default.Album
+    ItemType.PLAYLIST -> Icons.AutoMirrored.Filled.QueueMusic
+    ItemType.ARTIST -> Icons.Default.Person
 }
 
 @Composable

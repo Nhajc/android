@@ -11,11 +11,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nhajc.android.data.model.ThemeMode
+import com.nhajc.android.ui.common.LocalOfflineArtwork
 import com.nhajc.android.ui.navigation.AuthNavigation
 import com.nhajc.android.ui.navigation.MainNavigation
 import com.nhajc.android.ui.theme.NhajcTheme
@@ -74,7 +76,9 @@ fun NhajcApp(uiState: MainActivityUiState) {
             if (uiState.isLoggedIn) {
                 val application = LocalContext.current.applicationContext as NhajcApplication
 
-                MainNavigation(application.searchRepository)
+                CompositionLocalProvider(LocalOfflineArtwork provides application.offlineArtwork) {
+                    MainNavigation(application.searchRepository)
+                }
             } else {
                 AuthNavigation()
             }

@@ -8,5 +8,7 @@ data class Playlist(
     val coverUrl: String?,
     val isPrivate: Boolean,
     val owner: UserSummary,
-    val isSaved: Boolean
+    val isSaved: Boolean,
+    val isRemoteRemoved: Boolean = false,
+    val isDownloadSelected: Boolean = false
 )

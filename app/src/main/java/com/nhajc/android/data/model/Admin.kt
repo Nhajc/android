@@ -23,8 +23,6 @@ enum class AdminError {
     INVALID_DATE,
     ARTISTS_REQUIRED,
     TOO_MANY_SELECTIONS,
-    INVALID_TRACK,
-    TRACK_EXISTS,
     GENRE_EXISTS,
     INVALID_IMAGE,
     INVALID_AUDIO,
@@ -41,10 +39,11 @@ enum class AdminError {
     BUSY,
     UNAVAILABLE,
     SERVER,
-    ORDER_CHANGED
+    ORDER_CHANGED,
+    ARTIST_IN_USE
 }
 
-data class AdminException(val error: AdminError) : Exception(error.name)
+class AdminException(val error: AdminError, cause: Throwable? = null) : Exception(error.name, cause)
 
 data class AdminFile(val uri: Uri, val name: String, val size: Long?, val mimeType: String)
 
@@ -74,7 +73,8 @@ data class AdminSong(
 data class AdminReleaseDetail(
     val release: AdminRelease,
     val songs: List<AdminSong>,
-    val artistCredits: List<AdminArtist> = emptyList()
+    val artistCredits: List<AdminArtist> = emptyList(),
+    val genreIds: Set<Uuid> = emptySet()
 )
 
 data class AdminArtistDetail(val artist: AdminArtist, val releases: List<AdminRelease>)
@@ -82,6 +82,8 @@ data class AdminArtistDetail(val artist: AdminArtist, val releases: List<AdminRe
 data class AdminList<T>(val items: List<T>, val page: Int, val hasNext: Boolean)
 
 data class ArtistDraft(val name: String = "", val image: AdminFile? = null)
+
+data class CatalogDeletion(val kind: String, val id: Uuid, val title: String)
 
 data class ReleaseDraft(
     val title: String = "",
@@ -92,9 +94,16 @@ data class ReleaseDraft(
     val image: AdminFile? = null
 )
 
-data class SongDraft(val title: String = "", val trackNumber: String = "", val audio: AdminFile? = null)
-
 data class AdminUiState(
+    val editingArtist: Uuid? = null,
+    val editingRelease: Uuid? = null,
+    val editingGenre: Uuid? = null,
+    val editingSong: AdminSong? = null,
+    val songTitle: String = "",
+    val songDescription: String = "",
+    val songArtists: List<AdminArtist> = emptyList(),
+    val deletion: CatalogDeletion? = null,
+    val genreQuery: String = "",
     val checkingAccess: Boolean = true,
     val isAdmin: Boolean = false,
     val page: AdminPage = AdminPage.HOME,
@@ -162,15 +171,6 @@ object AdminValidation {
         }
         if (draft.artists.isEmpty()) return AdminError.ARTISTS_REQUIRED
         if (draft.artists.size > 20 || draft.genreIds.size > 20) return AdminError.TOO_MANY_SELECTIONS
-        return null
-    }
-
-    fun song(draft: SongDraft, takenTracks: Set<Int>): AdminError? {
-        name(draft.title)?.let { return it }
-        val track = draft.trackNumber.trim().toIntOrNull() ?: return AdminError.INVALID_TRACK
-        if (track < 1) return AdminError.INVALID_TRACK
-        if (track in takenTracks) return AdminError.TRACK_EXISTS
-        if (draft.audio == null) return AdminError.INVALID_AUDIO
         return null
     }
 }

@@ -4,6 +4,7 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.nhajc.android.data.model.PlaySourceType
 import kotlin.uuid.Uuid
 
 @Entity(
@@ -18,4 +19,9 @@ import kotlin.uuid.Uuid
     ],
     indices = [Index(value = ["songId"])]
 )
-data class QueueItemEntity(@PrimaryKey val position: Int, val songId: Uuid)
+data class QueueItemEntity(
+    @PrimaryKey val position: Int,
+    val songId: Uuid,
+    val sourceType: PlaySourceType? = null,
+    val sourceId: Uuid? = null
+)

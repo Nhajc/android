@@ -1,0 +1,6 @@
+Province geometry: Vietnamese Provinces Database, Thang Le Quoc.
+https://github.com/thanglequoc/vietnamese-provinces-database
+Pinned commit: 8b78ba5118715e1fa81769286724db79346abf52
+Upstream reference: https://sapnhap.bando.com.vn
+Distributed with the repository's MIT license (LICENSE-dataset.txt).
+All supplied polygon components and coordinates are retained.

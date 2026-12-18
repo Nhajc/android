@@ -12,7 +12,9 @@ data class ArtistEntity(
     val name: String,
     val searchName: String,
     val avatarUrl: String?,
-    val followedAt: Instant?
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant? = null,
+    val followedAt: Instant? = null
 )
 
 fun ArtistEntity.asModel(): ArtistSummary = ArtistSummary(id = id, name = name, avatarUrl = avatarUrl)

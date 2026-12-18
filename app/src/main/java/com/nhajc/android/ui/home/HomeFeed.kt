@@ -57,7 +57,11 @@ internal fun HomeFeed(
     onOpenPlaylist: (Uuid) -> Unit,
     onRefresh: () -> Unit,
     onPlayFavorite: (Uuid) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenMusicMap: () -> Unit = {},
+    onOpenMusicRegion: (String) -> Unit = { onOpenMusicMap() },
+    onPlayMapSong: (Uuid) -> Unit = {},
+    onRefreshMusicMap: () -> Unit = onRefresh
 ) {
     PullToRefreshBox(isRefreshing = uiState.isRefreshing, onRefresh = onRefresh, modifier = modifier) {
         LazyColumn(
@@ -73,6 +77,10 @@ internal fun HomeFeed(
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+            item(key = "discovery") {
+                Column(Modifier.padding(horizontal = 20.dp)) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
@@ -188,6 +196,16 @@ internal fun HomeFeed(
                         )
                     }
                 }
+            }
+            item(key = "music-map") {
+                HomeMusicMapCard(
+                    uiState.musicMap,
+                    onOpenMusicMap,
+                    onOpenMusicRegion,
+                    onPlayMapSong,
+                    onRefreshMusicMap,
+                    Modifier.padding(horizontal = 20.dp)
+                )
             }
             if (uiState.content.artists.isNotEmpty()) {
                 item(key = "artists") {

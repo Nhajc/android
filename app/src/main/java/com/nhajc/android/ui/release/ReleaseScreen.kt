@@ -56,6 +56,7 @@ import com.nhajc.android.ui.common.label
 import com.nhajc.android.ui.common.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import com.nhajc.android.ui.theme.NhajcTheme
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.datetime.LocalDate
 
@@ -324,6 +325,7 @@ private fun ReleaseScreenPreview() {
     )
 
     val songs = listOf("Static Bloom", "Night Relay", "Orange Wire").mapIndexed { index, title ->
+        val favoritedAt = Instant.fromEpochMilliseconds(0).takeIf { index == 1 }
         Song(
             id = Uuid.random(),
             title = title,
@@ -333,9 +335,8 @@ private fun ReleaseScreenPreview() {
             releaseId = release.id,
             releaseTitle = release.title,
             coverUrl = null,
-            isFavorite = index == 1,
-            fileQuality = null,
-            isDownloaded = false
+            lastActivityAt = favoritedAt,
+            favoritedAt = favoritedAt
         )
     }
 

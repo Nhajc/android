@@ -20,6 +20,7 @@ class ArtistViewModel @Inject constructor(private val artistRepository: ArtistRe
     private val state = MutableStateFlow(ArtistUiState())
     private var requestedArtistId: Uuid? = null
     private var loadJob: Job? = null
+    private var observeJob: Job? = null
     private var followJob: Job? = null
 
     val uiState = state.asStateFlow()
@@ -29,6 +30,15 @@ class ArtistViewModel @Inject constructor(private val artistRepository: ArtistRe
             return
         }
 
+        observeJob?.cancel()
+        followJob?.cancel()
+        requestedArtistId = id
+        state.value = ArtistUiState(isLoading = true)
+        observeJob = viewModelScope.launch {
+            artistRepository.artist(id).collect { artist ->
+                state.update { it.copy(artist = artist, isLoading = artist == null && it.isLoading) }
+            }
+        }
         fetchArtist(id)
     }
 
@@ -44,17 +54,14 @@ class ArtistViewModel @Inject constructor(private val artistRepository: ArtistRe
 
     private fun fetchArtist(id: Uuid) {
         loadJob?.cancel()
-        followJob?.cancel()
-
-        requestedArtistId = id
-        state.value = ArtistUiState(isLoading = true)
+        state.update { it.copy(isLoading = it.artist == null, error = null) }
 
         loadJob = viewModelScope.launch {
             try {
-                val artist = artistRepository.getArtist(id)
+                artistRepository.refresh(id)
                 currentCoroutineContext().ensureActive()
 
-                state.update { it.copy(artist = artist, isLoading = false) }
+                state.update { it.copy(isLoading = false) }
             } catch (exception: ArtistException) {
                 currentCoroutineContext().ensureActive()
 
@@ -81,10 +88,7 @@ class ArtistViewModel @Inject constructor(private val artistRepository: ArtistRe
                 currentCoroutineContext().ensureActive()
 
                 state.update {
-                    it.copy(
-                        artist = artist.copy(isFollowed = followed),
-                        isUpdatingFollow = false
-                    )
+                    it.copy(isUpdatingFollow = false)
                 }
             } catch (exception: ArtistException) {
                 currentCoroutineContext().ensureActive()

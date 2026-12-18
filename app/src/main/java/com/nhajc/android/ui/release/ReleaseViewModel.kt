@@ -3,6 +3,8 @@ package com.nhajc.android.ui.release
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.PlaySource
+import com.nhajc.android.data.model.PlaySourceType
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
@@ -57,7 +59,10 @@ class ReleaseViewModel @AssistedInject constructor(
     }
 
     fun onSongClick(index: Int) {
-        viewModelScope.launch { playbackController.play(uiState.value.songs, index) }
+        val id = uiState.value.release?.id ?: return
+        viewModelScope.launch {
+            playbackController.play(uiState.value.songs, index, PlaySource(PlaySourceType.RELEASE, id))
+        }
     }
 
     fun onPlayClick() {
@@ -65,7 +70,10 @@ class ReleaseViewModel @AssistedInject constructor(
     }
 
     fun onShuffleClick() {
-        viewModelScope.launch { playbackController.shuffle(uiState.value.songs) }
+        val id = uiState.value.release?.id ?: return
+        viewModelScope.launch {
+            playbackController.shuffle(uiState.value.songs, PlaySource(PlaySourceType.RELEASE, id))
+        }
     }
 
     fun onSaveClick() {
@@ -92,7 +100,7 @@ class ReleaseViewModel @AssistedInject constructor(
     fun onFavoriteClick(song: Song) {
         viewModelScope.launch {
             try {
-                libraryRepository.setFavorite(song.id, !song.isFavorite)
+                libraryRepository.setFavorite(song, !song.isFavorited)
             } catch (exception: AppException) {
                 state.update { it.copy(error = exception.error) }
             }

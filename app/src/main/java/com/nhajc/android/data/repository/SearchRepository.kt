@@ -1,6 +1,6 @@
 package com.nhajc.android.data.repository
 
-import com.nhajc.android.data.model.SearchCategory
+import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
 import com.nhajc.android.data.model.SearchPageViewModel
 import java.io.IOException
@@ -9,12 +9,7 @@ import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 
 interface SearchRepository {
-    suspend fun search(
-        query: String,
-        categories: Set<SearchCategory> = emptySet(),
-        page: Int = 0,
-        size: Int = 20
-    ): SearchPageViewModel
+    suspend fun search(query: String, category: ItemType? = null, page: Int = 0, size: Int = 20): SearchPageViewModel
 }
 
 class SearchRepositoryException(val reason: SearchError, cause: Throwable? = null) : Exception(reason.name, cause)

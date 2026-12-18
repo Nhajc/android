@@ -24,10 +24,10 @@ import com.nhajc.android.R
 fun SongMenuButton(
     isFavorite: Boolean,
     isFavoriteEnabled: Boolean,
-    hasDownload: Boolean,
+    hasDownload: Boolean = false,
     onFavoriteClick: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
-    onDownloadClick: () -> Unit
+    onDownloadClick: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -67,13 +67,15 @@ fun SongMenuButton(
                 }
             )
 
-            DownloadMenuItem(
-                isRemove = hasDownload,
-                onClick = {
-                    expanded = false
-                    onDownloadClick()
-                }
-            )
+            if (onDownloadClick != null) {
+                DownloadMenuItem(
+                    isRemove = hasDownload,
+                    onClick = {
+                        expanded = false
+                        onDownloadClick()
+                    }
+                )
+            }
         }
     }
 }

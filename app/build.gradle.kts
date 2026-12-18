@@ -35,6 +35,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("nhajc.testInstall").orNull == "true") {
+                applicationIdSuffix = ".featuretest"
+            }
+        }
         release {
             optimization {
                 enable = true
@@ -53,6 +58,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.maplibre.android)
+    implementation(libs.androidx.work.runtime)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -61,6 +68,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.reorderable)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)

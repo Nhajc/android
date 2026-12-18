@@ -8,19 +8,26 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.nhajc.android.data.model.AppError
+import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.User
 import com.nhajc.android.data.model.UserRole
 import java.io.IOException
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "session")
 
 data class AuthTokens(val accessToken: String, val refreshToken: String)
 
 class SessionDataStore(private val dataStore: DataStore<Preferences>) {
+    internal val accountMutex = Mutex()
     private val accessTokenKey = stringPreferencesKey("access_token")
     private val refreshTokenKey = stringPreferencesKey("refresh_token")
     private val userIdKey = stringPreferencesKey("user_id")
@@ -48,6 +55,14 @@ class SessionDataStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    internal val activeAccountId: Flow<Uuid?> = preferences.map { values ->
+        if (values[accessTokenKey] == null || values[refreshTokenKey] == null) {
+            null
+        } else {
+            values[userIdKey]?.let(Uuid::parse)
+        }
+    }.distinctUntilChanged()
+
     val user: Flow<User?> = preferences.map { values ->
         val id = values[userIdKey]
         val username = values[usernameKey]
@@ -64,6 +79,12 @@ class SessionDataStore(private val dataStore: DataStore<Preferences>) {
                 avatarUrl = values[avatarUrlKey]
             )
         }
+    }
+
+    internal suspend fun <T> withAccount(block: suspend (Uuid) -> T): T = accountMutex.withLock {
+        val actor = user.first()?.id
+        if (actor == null || tokens.first() == null) throw AppException(AppError.SESSION_ENDED)
+        block(actor)
     }
 
     suspend fun save(tokens: AuthTokens, user: User) {

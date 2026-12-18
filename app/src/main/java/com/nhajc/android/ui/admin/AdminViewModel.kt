@@ -34,6 +34,28 @@ import kotlinx.coroutines.launch
 enum class AdminField { ARTIST_NAME, GENRE_NAME, RELEASE_TITLE, RELEASE_DATE }
 
 sealed interface AdminEvent {
+    data object EditArtist : AdminEvent
+
+    data object EditRelease : AdminEvent
+
+    data class EditGenre(val genre: com.nhajc.android.data.model.AdminGenre) : AdminEvent
+
+    data class EditSong(val song: com.nhajc.android.data.model.AdminSong?) : AdminEvent
+
+    data class SongTitle(val value: String) : AdminEvent
+
+    data class SongDescription(val value: String) : AdminEvent
+
+    data class SongArtist(val artist: AdminArtist, val remove: Boolean = false, val offset: Int = 0) : AdminEvent
+
+    data object SaveSong : AdminEvent
+
+    data class Delete(val target: com.nhajc.android.data.model.CatalogDeletion?) : AdminEvent
+
+    data object ConfirmDelete : AdminEvent
+
+    data class GenreQuery(val value: String) : AdminEvent
+
     data class Navigate(val page: AdminPage) : AdminEvent
 
     data class Query(val value: String, val picker: Boolean = false) : AdminEvent
@@ -139,6 +161,78 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
     fun handle(event: AdminEvent) {
         if (!state.value.isAdmin || state.value.busy) return
         when (event) {
+            AdminEvent.EditArtist -> state.value.artist?.let { detail ->
+                navigate(AdminPage.NEW_ARTIST)
+                mutableState.update {
+                    it.copy(editingArtist = detail.artist.id, artistDraft = ArtistDraft(detail.artist.name))
+                }
+            }
+
+            AdminEvent.EditRelease -> state.value.release?.let { detail ->
+                navigate(AdminPage.NEW_RELEASE)
+                mutableState.update {
+                    it.copy(
+                        editingRelease = detail.release.id,
+                        releaseDraft = ReleaseDraft(
+                            detail.release.title,
+                            detail.release.type,
+                            detail.release.date,
+                            detail.artistCredits,
+                            detail.genreIds
+                        )
+                    )
+                }
+            }
+
+            is AdminEvent.EditGenre -> {
+                navigate(AdminPage.NEW_GENRE)
+                mutableState.update { it.copy(editingGenre = event.genre.id, genreName = event.genre.name) }
+            }
+
+            is AdminEvent.EditSong -> {
+                mutableState.update {
+                    it.copy(
+                        editingSong = event.song,
+                        songTitle = event.song?.title.orEmpty(),
+                        songDescription = event.song?.description.orEmpty(),
+                        songArtists = event.song?.artists.orEmpty(),
+                        error = null
+                    )
+                }
+                if (event.song != null) search("", true, 0)
+            }
+
+            is AdminEvent.SongTitle -> mutableState.update { it.copy(songTitle = event.value, error = null) }
+
+            is AdminEvent.SongDescription -> mutableState.update {
+                it.copy(songDescription = event.value, error = null)
+            }
+
+            is AdminEvent.SongArtist -> mutableState.update { current ->
+                val credits = current.songArtists.toMutableList()
+                val index = credits.indexOfFirst { it.id == event.artist.id }
+                when {
+                    event.remove -> credits.removeAll { it.id == event.artist.id }
+
+                    event.offset != 0 && index >= 0 && index + event.offset in credits.indices ->
+                        credits.add(index + event.offset, credits.removeAt(index))
+
+                    index < 0 && credits.size < 20 -> credits.add(event.artist)
+                }
+                current.copy(songArtists = credits, error = null)
+            }
+
+            AdminEvent.SaveSong -> savePublishedSong()
+
+            is AdminEvent.Delete -> mutableState.update { it.copy(deletion = event.target, error = null) }
+
+            AdminEvent.ConfirmDelete -> deleteCatalog()
+
+            is AdminEvent.GenreQuery -> {
+                mutableState.update { it.copy(genreQuery = event.value) }
+                loadGenres(0)
+            }
+
             is AdminEvent.Navigate -> navigate(event.page)
 
             is AdminEvent.AudioFilesSelected -> selectAudioFiles(event.uris)
@@ -380,6 +474,10 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
     fun back(): Boolean {
         val s = state.value
         if (s.busy) return true
+        if (s.deletion != null || s.editingSong != null) {
+            mutableState.update { it.copy(deletion = null, editingSong = null, error = null) }
+            return true
+        }
         if (s.page == AdminPage.REVIEW_UPLOADS) {
             mutableState.update { it.copy(page = AdminPage.BATCH_UPLOAD, editingUpload = null) }
             return true
@@ -413,7 +511,8 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                 loading = false,
                 loadingPicker = false,
                 loadingGenres = false,
-                songOrder = null
+                songOrder = null,
+                editingArtist = null, editingRelease = null, editingGenre = null
             )
         }
         if (page == AdminPage.RELEASE) state.value.release?.release?.id?.let(::openRelease)
@@ -428,6 +527,7 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
         mutableState.update { s ->
             s.copy(
                 page = page, error = null, saved = false, loading = false, songOrder = null,
+                editingArtist = null, editingRelease = null, editingGenre = null, editingSong = null, deletion = null,
                 uploadQueue = if (page == AdminPage.BATCH_UPLOAD) emptyList() else s.uploadQueue,
                 artistDraft = if (page == AdminPage.NEW_ARTIST) ArtistDraft() else s.artistDraft,
                 genreName = if (page == AdminPage.NEW_GENRE) "" else s.genreName,
@@ -551,7 +651,8 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
         genreJob = viewModelScope.launch {
             mutableState.update { it.copy(loadingGenres = true, error = null) }
             try {
-                val result = repository.getGenres(page)
+                val query = state.value.genreQuery.takeIf { state.value.page == AdminPage.GENRES }
+                val result = repository.findGenres(query, page)
                 mutableState.update {
                     it.copy(
                         genres = (
@@ -663,6 +764,14 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
         runOperation {
             when (snapshot.page) {
                 AdminPage.NEW_ARTIST -> {
+                    if (snapshot.editingArtist != null) {
+                        repository.updateArtist(snapshot.editingArtist, snapshot.artistDraft)
+                        mutableState.update { it.copy(page = AdminPage.ARTIST, editingArtist = null, saved = true) }
+                        repository.refreshArtistCache(snapshot.editingArtist)
+                        val updated = repository.getArtist(snapshot.editingArtist)
+                        mutableState.update { it.copy(artist = updated) }
+                        return@runOperation
+                    }
                     val result = repository.createArtist(snapshot.artistDraft)
                     detailId = result.artist.id
                     mutableState.update {
@@ -671,12 +780,26 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                 }
 
                 AdminPage.NEW_GENRE -> {
-                    repository.createGenre(snapshot.genreName)
-                    mutableState.update { it.copy(page = AdminPage.GENRES, genreName = "", saved = true) }
+                    if (snapshot.editingGenre != null) {
+                        repository.updateGenre(snapshot.editingGenre, snapshot.genreName)
+                    } else {
+                        repository.createGenre(snapshot.genreName)
+                    }
+                    mutableState.update {
+                        it.copy(page = AdminPage.GENRES, genreName = "", editingGenre = null, saved = true)
+                    }
                     loadGenres(0)
                 }
 
                 AdminPage.NEW_RELEASE -> {
+                    if (snapshot.editingRelease != null) {
+                        repository.updateRelease(snapshot.editingRelease, snapshot.releaseDraft)
+                        mutableState.update { it.copy(page = AdminPage.RELEASE, editingRelease = null, saved = true) }
+                        repository.refreshReleaseCache(snapshot.editingRelease)
+                        val updated = repository.getRelease(snapshot.editingRelease)
+                        mutableState.update { it.copy(release = updated) }
+                        return@runOperation
+                    }
                     val result = repository.createRelease(snapshot.releaseDraft)
                     detailId = result.release.id
                     releaseParent = AdminPage.RELEASES
@@ -708,6 +831,59 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                 mutableState.update { it.copy(error = e.adminError()) }
             } finally {
                 mutableState.update { it.copy(busy = false, processingAudio = false, uploadProgress = null) }
+            }
+        }
+    }
+
+    private fun savePublishedSong() {
+        val snapshot = state.value
+        val releaseId = snapshot.release?.release?.id ?: return
+        val song = snapshot.editingSong ?: return
+        runOperation {
+            repository.updateSong(
+                releaseId,
+                song.id,
+                snapshot.songTitle,
+                snapshot.songDescription,
+                snapshot.songArtists
+            )
+            mutableState.update { it.copy(editingSong = null, saved = true) }
+            repository.refreshReleaseCache(releaseId)
+            val updated = repository.getRelease(releaseId)
+            mutableState.update { it.copy(release = updated) }
+        }
+    }
+
+    private fun deleteCatalog() {
+        val snapshot = state.value
+        val target = snapshot.deletion ?: return
+        runOperation {
+            repository.deleteCatalog(target.kind, target.id, snapshot.release?.release?.id)
+            mutableState.update { it.copy(deletion = null, editingSong = null, saved = true) }
+            when (target.kind) {
+                "artist" -> {
+                    navigate(AdminPage.ARTISTS)
+                }
+
+                "release" -> {
+                    navigate(AdminPage.RELEASES)
+                }
+
+                "genre" -> {
+                    mutableState.update {
+                        it.copy(
+                            genres = it.genres.filterNot { g -> g.id == target.id },
+                            releaseDraft = it.releaseDraft.copy(genreIds = it.releaseDraft.genreIds - target.id)
+                        )
+                    }
+                    loadGenres(0)
+                }
+
+                "song" -> snapshot.release?.release?.id?.let { id ->
+                    repository.refreshReleaseCache(id)
+                    val updated = repository.getRelease(id)
+                    mutableState.update { it.copy(release = updated) }
+                }
             }
         }
     }

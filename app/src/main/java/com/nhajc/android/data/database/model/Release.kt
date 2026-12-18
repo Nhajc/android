@@ -1,5 +1,6 @@
 package com.nhajc.android.data.database.model
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -19,7 +20,10 @@ data class ReleaseInfo(
     val releaseType: ReleaseType,
     val releaseDate: LocalDate,
     val coverUrl: String?,
-    val lastActivityAt: Instant?
+    val lastActivityAt: Instant?,
+    val updatedAt: Instant? = null,
+    val savedAt: Instant? = null,
+    @ColumnInfo(defaultValue = "0") val songCount: Int = 0
 )
 
 @Entity(tableName = "Releases", primaryKeys = ["id"])
@@ -76,6 +80,7 @@ fun ReleaseWithArtists.asModel(): Release {
         releaseDate = release.info.releaseDate,
         coverUrl = release.info.coverUrl,
         artists = sortedArtists.map { it.asModel() },
-        isSaved = release.info.lastActivityAt != null
+        isSaved = release.info.savedAt != null,
+        isDownloadSelected = release.downloadedAt != null
     )
 }

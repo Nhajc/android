@@ -14,6 +14,9 @@ interface QueueDao {
     @Query("SELECT s.* FROM Songs s JOIN QueueItems q ON q.songId = s.id ORDER BY q.position")
     fun observeSongs(): Flow<List<SongWithArtists>>
 
+    @Query("SELECT * FROM QueueItems ORDER BY position LIMIT 1")
+    suspend fun firstItem(): QueueItemEntity?
+
     @Query("DELETE FROM QueueItems")
     suspend fun deleteAll()
 

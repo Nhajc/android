@@ -2,6 +2,7 @@ package com.nhajc.android.ui.playlist
 
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.Playlist
+import com.nhajc.android.data.model.PlaylistEdit
 import com.nhajc.android.data.model.Song
 import kotlin.uuid.Uuid
 
@@ -14,11 +15,30 @@ data class PlaylistUiState(
     val isDeleteOpen: Boolean = false,
     val isDeleting: Boolean = false,
     val isDeleted: Boolean = false,
+    val isEditOpen: Boolean = false,
+    val isSavingEdit: Boolean = false,
+    val editError: AppError? = null,
+    val originalEdit: PlaylistEdit? = null,
+    val editDraft: PlaylistEdit? = null,
+    val loadingEdit: Boolean = false,
+    val editNeedsReload: Boolean = false,
+    val copiedId: kotlin.uuid.Uuid? = null,
     val error: AppError? = null
 ) {
+    val hasEditChanges: Boolean
+        get() = editDraft != originalEdit
+
+    val canSaveEdit: Boolean
+        get() = isEditOpen && hasEditChanges && !loadingEdit && !isSavingEdit &&
+            !editNeedsReload && (editDraft?.title?.trim()?.length ?: 0) in 1..255
+
     val canDownload: Boolean
-        get() = songs.any { it.fileQuality == null }
+        get() = if (canRemoveDownload) {
+            songs.any { !it.isDownloaded && it.id !in downloadProgress }
+        } else {
+            songs.isNotEmpty()
+        }
 
     val canRemoveDownload: Boolean
-        get() = songs.any { it.fileQuality != null }
+        get() = playlist?.isDownloadSelected == true
 }

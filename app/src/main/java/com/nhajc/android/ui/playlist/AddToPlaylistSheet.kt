@@ -88,7 +88,7 @@ fun AddToPlaylistSheet(song: Song?, snackbarHostState: SnackbarHostState, onDism
                     subtitle = null,
                     imageUrl = playlist.coverUrl,
                     fallbackIcon = Icons.AutoMirrored.Outlined.QueueMusic,
-                    onClick = { viewModel.onAdd(playlist, song.id) }
+                    onClick = { viewModel.onAdd(playlist, song) }
                 )
             }
         }
@@ -98,7 +98,7 @@ fun AddToPlaylistSheet(song: Song?, snackbarHostState: SnackbarHostState, onDism
         NewPlaylistDialog(
             isCreating = uiState.isWorking,
             error = uiState.error,
-            onCreate = { title -> viewModel.onCreate(title, song.id) },
+            onCreate = { title -> viewModel.onCreate(title, song) },
             onDismiss = viewModel::onNewPlaylistDismiss
         )
     }
