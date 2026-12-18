@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.util.AtomicFile
 import android.util.Log
 import coil3.SingletonImageLoader
-import com.nhajc.android.data.datastore.SessionDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -34,7 +33,7 @@ private const val TAG = "OfflineArtwork"
 class OfflineArtwork @Inject constructor(
     @ApplicationContext private val context: Context,
     @Named("base") private val client: OkHttpClient,
-    private val session: SessionDataStore
+    private val session: AccountSession
 ) {
     internal val account = session.activeAccountId
     private val updates = MutableStateFlow(0)

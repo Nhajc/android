@@ -6,11 +6,11 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.data.model.PlaySource
-import com.nhajc.android.data.model.QueuePosition
+import com.nhajc.android.data.model.QueueState
 import com.nhajc.android.data.model.Song
+import com.nhajc.android.data.repository.AccountSession
 import com.nhajc.android.data.repository.QueueRepository
 import com.nhajc.android.data.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,7 +34,7 @@ class PlaybackController @Inject constructor(
     @ApplicationContext context: Context,
     private val queueRepository: QueueRepository,
     private val settingsRepository: SettingsRepository,
-    private val session: SessionDataStore
+    private val session: AccountSession
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -78,7 +78,7 @@ class PlaybackController @Inject constructor(
             if (items.isEmpty()) return@withLock
 
             val index = startIndex.coerceIn(items.indices)
-            queueRepository.savePosition(QueuePosition(index))
+            queueRepository.saveState(QueueState(index))
             player.setMediaItems(items.withPlaybackContext(actor, source), index, 0L)
             player.prepare()
             player.play()
@@ -139,9 +139,9 @@ class PlaybackController @Inject constructor(
         val quality = settingsRepository.audioQuality.first()
         val items = saved.songs.map { it.asMediaItem(quality) }
 
-        val index = saved.position.index.coerceIn(items.indices)
-        val position = saved.position.positionMs.coerceAtLeast(0)
-        val continuingIndex = index.takeIf { saved.position.started && saved.position.index == index }
+        val index = saved.state.position.coerceIn(items.indices)
+        val position = saved.state.songElapsedMs.coerceAtLeast(0)
+        val continuingIndex = index.takeIf { saved.state.hasStarted && saved.state.position == index }
         player.setMediaItems(items.withPlaybackContext(actor, saved.source, continuingIndex), index, position)
     }
 }

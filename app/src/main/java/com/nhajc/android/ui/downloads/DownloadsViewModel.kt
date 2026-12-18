@@ -9,7 +9,6 @@ import com.nhajc.android.data.model.LibraryView
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
-import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -30,31 +29,23 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
-    private val settingsRepository: SettingsRepository,
     private val playbackController: PlaybackController,
     downloadRepository: DownloadRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(DownloadsUiState())
 
-    private val settings = settingsRepository.librarySettings
-
-    private val sort = settings.map { it.downloadSort }.distinctUntilChanged()
-
     private val query = state.map { it.query }.distinctUntilChanged()
 
     val uiState: StateFlow<DownloadsUiState> = combine(
         state,
-        settings,
+        libraryRepository.downloadSort,
+        libraryRepository.downloadView,
         downloadRepository.progress
-    ) { current, settings, downloadProgress ->
-        current.copy(
-            sort = settings.downloadSort,
-            view = settings.downloadView,
-            downloadProgress = downloadProgress
-        )
+    ) { current, sort, view, downloadProgress ->
+        current.copy(sort = sort, view = view, downloadProgress = downloadProgress)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
 
-    val songs: Flow<PagingData<Song>> = combine(query, sort, ::Pair)
+    val songs: Flow<PagingData<Song>> = combine(query, libraryRepository.downloadSort, ::Pair)
         .flatMapLatest { (query, sort) -> libraryRepository.downloads(query, sort) }
         .cachedIn(viewModelScope)
 
@@ -69,7 +60,7 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun onSortChange(sort: DownloadSort) {
-        viewModelScope.launch { settingsRepository.setDownloadSort(sort) }
+        viewModelScope.launch { libraryRepository.setDownloadSort(sort) }
     }
 
     fun onViewChange() {
@@ -77,7 +68,7 @@ class DownloadsViewModel @Inject constructor(
         val current = uiState.value.view
         val next = views[(current.ordinal + 1) % views.size]
 
-        viewModelScope.launch { settingsRepository.setDownloadView(next) }
+        viewModelScope.launch { libraryRepository.setDownloadView(next) }
     }
 
     fun onSearchOpen() {

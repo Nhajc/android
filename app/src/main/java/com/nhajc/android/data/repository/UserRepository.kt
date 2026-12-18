@@ -4,10 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.datastore.AuthTokens
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.QueueState
+import com.nhajc.android.data.model.SessionTokens
 import com.nhajc.android.data.model.User
 import com.nhajc.android.data.network.AuthApi
 import com.nhajc.android.data.network.UserApi
@@ -24,6 +25,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
@@ -38,15 +40,19 @@ private const val TAG = "UserRepository"
 class UserRepository @Inject constructor(
     private val authApi: AuthApi,
     private val userApi: UserApi,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
+    private val sessionStore: SessionDataStore,
     private val database: AppDatabase,
     @ApplicationContext private val context: Context,
     private val downloads: DownloadRepository,
-    private val artwork: OfflineArtwork
+    private val artwork: OfflineArtwork,
+    private val queue: QueueRepository
 ) {
-    val isLoggedIn: Flow<Boolean> = session.tokens.map { tokens -> tokens != null }
+    val activeAccountId = session.activeAccountId
 
-    val user: Flow<User?> = session.user
+    val isLoggedIn: Flow<Boolean> = activeAccountId.map { it != null }.distinctUntilChanged()
+
+    val user: Flow<User?> = sessionStore.user
 
     suspend fun login(usernameOrEmail: String, password: String) {
         val response = call(unauthorized = AppError.INVALID_CREDENTIALS) {
@@ -67,7 +73,7 @@ class UserRepository @Inject constructor(
     suspend fun refreshUser() = session.withAccount {
         val response = call { userApi.getMe() }
 
-        session.saveUser(response.asModel())
+        sessionStore.updateUser(response.asModel())
     }
 
     suspend fun updateAvatar(uri: Uri?) = session.withAccount {
@@ -81,36 +87,34 @@ class UserRepository @Inject constructor(
             userApi.updateMe(ProfileRequest, avatar)
         }
 
-        session.saveUser(response.asModel())
+        sessionStore.updateUser(response.asModel())
     }
 
-    suspend fun logout() = session.accountMutex.withLock {
-        val tokens = session.tokens.first() ?: return@withLock
-        try {
-            call { authApi.logout(RefreshTokenRequest(tokens.refreshToken)) }
-        } catch (exception: AppException) {
-            Log.w(TAG, "Logout request failed, clearing tokens anyway", exception)
-        }
-        session.clearTokens()
-    }
-
-    private suspend fun start(response: AuthResponse) = session.accountMutex.withLock {
-        val previousUser = session.user.first()
-
-        if (previousUser != null && previousUser.id != response.user.id) {
+    suspend fun logout() = session.accountMutex.withLock<Unit> {
+        val current = sessionStore.tokens.first()
+        if (current != null) {
             try {
-                artwork.clear(previousUser.id)
-            } catch (exception: IOException) {
-                throw AppException(AppError.SERVER, exception)
+                call { authApi.logout(RefreshTokenRequest(current.refreshToken)) }
+            } catch (exception: AppException) {
+                Log.w(TAG, "Logout request failed, clearing the local session anyway", exception)
             }
-            downloads.clearForAccountChange()
-            database.clearAllTables()
         }
+        sessionStore.clearSession()
+    }
 
-        session.save(
-            AuthTokens(response.accessToken, response.refreshToken),
-            response.user.asModel()
-        )
+    private suspend fun start(response: AuthResponse) {
+        val user = response.user.asModel()
+        val tokens = SessionTokens(response.accessToken, response.refreshToken)
+        try {
+            session.start(user, tokens) { previousId ->
+                artwork.clear(previousId)
+                downloads.clearForAccountChange()
+                database.clearAllTables()
+                queue.saveState(QueueState())
+            }
+        } catch (exception: IOException) {
+            throw AppException(AppError.SERVER, exception)
+        }
     }
 
     private suspend fun readAvatar(uri: Uri): MultipartBody.Part = withContext(Dispatchers.IO) {

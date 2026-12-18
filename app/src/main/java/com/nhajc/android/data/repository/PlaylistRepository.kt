@@ -8,7 +8,6 @@ import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.asModel
-import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.ArtistSummary
@@ -42,7 +41,7 @@ class PlaylistRepository @Inject constructor(
     private val libraryApi: LibraryApi,
     private val libraryRepository: LibraryRepository,
     private val database: AppDatabase,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     @ApplicationContext private val context: Context,
     private val artwork: OfflineArtwork
 ) {

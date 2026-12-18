@@ -16,7 +16,6 @@ import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.data.repository.PlaylistRepository
-import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.data.repository.UserRepository
 import com.nhajc.android.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,14 +38,13 @@ import kotlinx.coroutines.launch
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val playlistRepository: PlaylistRepository,
-    private val settingsRepository: SettingsRepository,
     private val playbackController: PlaybackController,
     downloadRepository: DownloadRepository,
     userRepository: UserRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(LibraryUiState())
 
-    private val settings = settingsRepository.librarySettings
+    private val settings = libraryRepository.librarySettings
 
     private val query = state.map { it.query }.distinctUntilChanged()
 
@@ -100,22 +98,22 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun onTabSelect(tab: LibraryTab) {
-        viewModelScope.launch { settingsRepository.setLibraryTab(tab) }
+        viewModelScope.launch { libraryRepository.setLibraryTab(tab) }
     }
 
     fun onSortChange(sort: LibrarySort) {
         viewModelScope.launch {
             when (uiState.value.settings.tab) {
-                LibraryTab.RELEASES -> settingsRepository.setReleaseSort(sort)
-                LibraryTab.PLAYLISTS -> settingsRepository.setPlaylistSort(sort)
-                LibraryTab.FAVORITES -> settingsRepository.setFavoriteSort(sort)
+                LibraryTab.RELEASES -> libraryRepository.setReleaseSort(sort)
+                LibraryTab.PLAYLISTS -> libraryRepository.setPlaylistSort(sort)
+                LibraryTab.FAVORITES -> libraryRepository.setFavoriteSort(sort)
                 LibraryTab.ARTISTS -> Unit
             }
         }
     }
 
     fun onArtistSortChange(sort: ArtistSort) {
-        viewModelScope.launch { settingsRepository.setArtistSort(sort) }
+        viewModelScope.launch { libraryRepository.setArtistSort(sort) }
     }
 
     fun onViewChange() {
@@ -123,7 +121,7 @@ class LibraryViewModel @Inject constructor(
         val settings = uiState.value.settings
         val next = views[(settings.view.ordinal + 1) % views.size]
 
-        viewModelScope.launch { settingsRepository.setLibraryView(settings.tab, next) }
+        viewModelScope.launch { libraryRepository.setLibraryView(settings.tab, next) }
     }
 
     fun onSearchOpen() {

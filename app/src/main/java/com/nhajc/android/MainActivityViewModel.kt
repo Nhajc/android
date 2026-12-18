@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -34,8 +33,8 @@ class MainActivityViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            userRepository.isLoggedIn.distinctUntilChanged().collectLatest { isLoggedIn ->
-                if (isLoggedIn) {
+            userRepository.activeAccountId.collectLatest { accountId ->
+                if (accountId != null) {
                     try {
                         libraryRepository.sync()
                     } catch (exception: AppException) {
