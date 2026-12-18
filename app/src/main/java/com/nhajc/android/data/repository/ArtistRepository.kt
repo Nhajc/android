@@ -7,10 +7,10 @@ import com.nhajc.android.data.model.Artist
 import com.nhajc.android.data.model.ArtistError
 import com.nhajc.android.data.model.ArtistException
 import com.nhajc.android.data.model.ArtistRelease
-import com.nhajc.android.data.network.ArtistApi
+import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
-import java.io.IOException
+import com.nhajc.android.data.network.networkCall
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
@@ -18,12 +18,10 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.SerializationException
-import retrofit2.HttpException
 
 @Singleton
 class ArtistRepository @Inject constructor(
-    private val artistApi: ArtistApi,
+    private val catalog: CatalogApi,
     private val libraryApi: LibraryApi,
     private val database: AppDatabase,
     private val session: SessionDataStore
@@ -57,7 +55,7 @@ class ArtistRepository @Inject constructor(
         session.accountMutex.withLock {
             if (session.user.first() == null) throw ArtistException(ArtistError.SESSION_ENDED)
             if (session.tokens.first() == null) throw ArtistException(ArtistError.SESSION_ENDED)
-            val response = call { artistApi.getArtist(id) }
+            val response = call { catalog.getArtist(id) }
             database.withWriteTransaction {
                 val summary =
                     ArtistSummaryResponse(
@@ -96,21 +94,20 @@ class ArtistRepository @Inject constructor(
         }
     }
 
-    private suspend fun <T> call(block: suspend () -> T): T {
-        try {
-            return block()
-        } catch (exception: HttpException) {
-            val error = when (exception.code()) {
-                401 -> ArtistError.SESSION_ENDED
-                403 -> ArtistError.FORBIDDEN
-                404 -> ArtistError.NOT_FOUND
-                else -> ArtistError.SERVER
-            }
-            throw ArtistException(error, exception)
-        } catch (exception: SerializationException) {
-            throw ArtistException(ArtistError.INVALID_RESPONSE, exception)
-        } catch (exception: IOException) {
-            throw ArtistException(ArtistError.NETWORK, exception)
-        }
-    }
+    private suspend fun <T> call(block: suspend () -> T): T = networkCall(
+        httpError = { error ->
+            ArtistException(
+                when (error.code()) {
+                    401 -> ArtistError.SESSION_ENDED
+                    403 -> ArtistError.FORBIDDEN
+                    404 -> ArtistError.NOT_FOUND
+                    else -> ArtistError.SERVER
+                },
+                error
+            )
+        },
+        networkError = { ArtistException(ArtistError.NETWORK, it) },
+        serializationError = { ArtistException(ArtistError.INVALID_RESPONSE, it) },
+        block = block
+    )
 }

@@ -17,6 +17,7 @@ import com.nhajc.android.data.network.model.ProfileRequest
 import com.nhajc.android.data.network.model.RefreshTokenRequest
 import com.nhajc.android.data.network.model.RegisterRequest
 import com.nhajc.android.data.network.model.UserResponse
+import com.nhajc.android.data.network.networkCall
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -30,7 +31,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import retrofit2.HttpException
 
 private const val TAG = "UserRepository"
 
@@ -126,23 +126,21 @@ class UserRepository @Inject constructor(
         unauthorized: AppError = AppError.SESSION_ENDED,
         badRequest: AppError = AppError.INVALID_INPUT,
         block: suspend () -> T
-    ): T {
-        try {
-            return block()
-        } catch (exception: HttpException) {
-            val error = when (exception.code()) {
-                400 -> badRequest
-                401 -> unauthorized
-                409 -> AppError.USER_EXISTS
-                413 -> AppError.INVALID_AVATAR
-                else -> AppError.SERVER
-            }
-
-            throw AppException(error, exception)
-        } catch (exception: IOException) {
-            throw AppException(AppError.NETWORK, exception)
-        }
-    }
+    ): T = networkCall(
+        httpError = { error ->
+            AppException(
+                when (error.code()) {
+                    400 -> badRequest
+                    401 -> unauthorized
+                    409 -> AppError.USER_EXISTS
+                    413 -> AppError.INVALID_AVATAR
+                    else -> AppError.SERVER
+                },
+                error
+            )
+        },
+        block = block
+    )
 }
 
 private fun UserResponse.asModel() = User(

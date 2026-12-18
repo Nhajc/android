@@ -21,6 +21,7 @@ import com.nhajc.android.data.network.model.PlaylistRequest
 import com.nhajc.android.data.network.model.PlaylistResponse
 import com.nhajc.android.data.network.model.PlaylistSummaryResponse
 import com.nhajc.android.data.network.model.ProblemDetail
+import com.nhajc.android.data.network.networkCall
 import com.nhajc.android.data.network.networkJson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -242,24 +243,22 @@ class PlaylistRepository @Inject constructor(
         }
     }
 
-    private suspend fun <T> call(conflict: AppError = AppError.SERVER, block: suspend () -> T): T {
-        try {
-            return block()
-        } catch (exception: HttpException) {
-            val error = when (exception.code()) {
-                400 -> AppError.INVALID_INPUT
-                401 -> AppError.SESSION_ENDED
-                403 -> AppError.FORBIDDEN
-                404 -> AppError.NOT_FOUND
-                409 -> conflict
-                else -> AppError.SERVER
-            }
-
-            throw AppException(error, exception)
-        } catch (exception: IOException) {
-            throw AppException(AppError.NETWORK, exception)
-        }
-    }
+    private suspend fun <T> call(conflict: AppError = AppError.SERVER, block: suspend () -> T): T = networkCall(
+        httpError = { error ->
+            AppException(
+                when (error.code()) {
+                    400 -> AppError.INVALID_INPUT
+                    401 -> AppError.SESSION_ENDED
+                    403 -> AppError.FORBIDDEN
+                    404 -> AppError.NOT_FOUND
+                    409 -> conflict
+                    else -> AppError.SERVER
+                },
+                error
+            )
+        },
+        block = block
+    )
 }
 
 internal suspend fun createPlaylistCopy(

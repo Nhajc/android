@@ -13,12 +13,12 @@ import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.Song
+import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.LibraryApi
-import com.nhajc.android.data.network.ReleaseApi
 import com.nhajc.android.data.network.model.ReleaseResponse
 import com.nhajc.android.data.network.model.SongSummaryResponse
+import com.nhajc.android.data.network.networkCall
 import com.nhajc.android.playback.PlaybackController
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -28,11 +28,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import retrofit2.HttpException
 
 @Singleton
 class ReleaseRepository @Inject constructor(
-    private val releaseApi: ReleaseApi,
+    private val catalog: CatalogApi,
     private val libraryApi: LibraryApi,
     private val session: SessionDataStore,
     private val database: AppDatabase,
@@ -47,7 +46,7 @@ class ReleaseRepository @Inject constructor(
     fun songs(id: Uuid): Flow<List<Song>> = releaseDao.observeSongs(id).map { songs -> songs.map { it.asModel() } }
 
     suspend fun refresh(id: Uuid) = session.withAccount {
-        val release = call { releaseApi.getRelease(id) }
+        val release = call { catalog.getRelease(id) }
 
         val artists = mutableMapOf<Uuid, ArtistEntity>()
 
@@ -106,21 +105,19 @@ class ReleaseRepository @Inject constructor(
         }
     }
 
-    private suspend fun <T> call(block: suspend () -> T): T {
-        try {
-            return block()
-        } catch (exception: HttpException) {
-            val error = when (exception.code()) {
-                401 -> AppError.SESSION_ENDED
-                404 -> AppError.NOT_FOUND
-                else -> AppError.SERVER
-            }
-
-            throw AppException(error, exception)
-        } catch (exception: IOException) {
-            throw AppException(AppError.NETWORK, exception)
-        }
-    }
+    private suspend fun <T> call(block: suspend () -> T): T = networkCall(
+        httpError = { error ->
+            AppException(
+                when (error.code()) {
+                    401 -> AppError.SESSION_ENDED
+                    404 -> AppError.NOT_FOUND
+                    else -> AppError.SERVER
+                },
+                error
+            )
+        },
+        block = block
+    )
 }
 
 internal fun ReleaseResponse.asInfo() = ReleaseInfo(

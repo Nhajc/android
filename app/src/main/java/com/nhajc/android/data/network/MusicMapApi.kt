@@ -3,13 +3,13 @@ package com.nhajc.android.data.network
 import com.nhajc.android.data.network.model.MusicArtistAssignment
 import com.nhajc.android.data.network.model.MusicBatchResponse
 import com.nhajc.android.data.network.model.MusicCandidateResponse
-import com.nhajc.android.data.network.model.MusicCatalogResponse
 import com.nhajc.android.data.network.model.MusicDetailResponse
 import com.nhajc.android.data.network.model.MusicListenBatch
 import com.nhajc.android.data.network.model.MusicOverviewResponse
 import com.nhajc.android.data.network.model.MusicPlaylistAssignments
 import com.nhajc.android.data.network.model.MusicPreferencesRequest
 import com.nhajc.android.data.network.model.MusicPreferencesResponse
+import kotlin.uuid.Uuid
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -19,9 +19,6 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface MusicMapApi {
-    @GET("music-map/regions")
-    suspend fun catalog(): MusicCatalogResponse
-
     @GET("music-map/overview")
     suspend fun overview(@Query("period") period: String): MusicOverviewResponse
 
@@ -29,7 +26,7 @@ interface MusicMapApi {
     suspend fun detail(
         @Path("code") code: String,
         @Query("period") period: String,
-        @Query("snapshotId") snapshotId: String?
+        @Query("snapshotId") snapshotId: Uuid?
     ): MusicDetailResponse
 
     @GET("users/me/music-map-preferences")
@@ -48,14 +45,14 @@ interface MusicMapApi {
     suspend fun assignArtist(@Path("code") code: String, @Body body: MusicArtistAssignment)
 
     @PUT("admin/music-map/regions/{code}/artists/{id}")
-    suspend fun editArtist(@Path("code") code: String, @Path("id") id: String, @Body body: MusicArtistAssignment)
+    suspend fun editArtist(@Path("code") code: String, @Path("id") id: Uuid, @Body body: MusicArtistAssignment)
 
     @DELETE("admin/music-map/artist-regions/{id}")
-    suspend fun removeArtist(@Path("id") id: String)
+    suspend fun removeArtist(@Path("id") id: Uuid)
 
     @PUT("admin/music-map/regions/{code}/playlists")
     suspend fun playlists(@Path("code") code: String, @Body body: MusicPlaylistAssignments)
 
     @POST("admin/music-map/rebuild")
-    suspend fun rebuild(): Map<String, String>
+    suspend fun rebuild()
 }

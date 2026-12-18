@@ -10,12 +10,4 @@ data class Slice<T>(val content: List<T>, val hasNext: Boolean)
 data class IdResponse(val id: Uuid)
 
 @Serializable
-data class ProblemDetail(
-    val title: String? = null,
-    val status: Int? = null,
-    val detail: String? = null,
-    val songIds: List<Uuid> = emptyList()
-)
-
-@Serializable
-data object UnknownItem : TypedItemResponse
+data class ProblemDetail(val songIds: List<Uuid> = emptyList())
