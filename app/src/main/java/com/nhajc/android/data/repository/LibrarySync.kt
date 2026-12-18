@@ -1,7 +1,6 @@
 package com.nhajc.android.data.repository
 
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.database.LibraryRow
 import com.nhajc.android.data.database.model.ArtistEntity
 import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
@@ -9,6 +8,7 @@ import com.nhajc.android.data.database.model.ReleaseArtistCrossRef
 import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
+import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
 import com.nhajc.android.data.network.model.ReleaseSummaryResponse
 import com.nhajc.android.data.network.model.SyncRequest
@@ -173,15 +173,15 @@ internal fun recent(joined: Instant?, observed: Instant?, previousJoin: Instant?
 }
 
 internal data class LibrarySnapshot(
-    val releases: List<LibraryRow>,
-    val playlists: List<LibraryRow>,
-    val artists: List<LibraryRow>,
-    val songs: List<LibraryRow>
+    val releases: List<SyncRow>,
+    val playlists: List<SyncRow>,
+    val artists: List<SyncRow>,
+    val songs: List<SyncRow>
 ) {
     fun request(now: Instant = Clock.System.now()): SyncRequest {
         val expired = mutableMapOf<String, Boolean>()
 
-        fun versions(rows: List<LibraryRow>): Map<Uuid, Instant?> = rows.associate { row ->
+        fun versions(rows: List<SyncRow>): Map<Uuid, Instant?> = rows.associate { row ->
             val needsArtwork =
                 row.artworkUrl?.let { url -> expired.getOrPut(url) { artworkExpired(url, now) } } ?: false
             row.id to row.updatedAt.takeUnless { needsArtwork }
@@ -190,8 +190,8 @@ internal data class LibrarySnapshot(
             versions(releases),
             versions(playlists),
             versions(artists),
-            versions(songs.filter { it.membership != null }),
-            versions(songs.filter { it.membership == null })
+            versions(songs.filter { it.savedAt != null }),
+            versions(songs.filter { it.savedAt == null })
         )
     }
 }

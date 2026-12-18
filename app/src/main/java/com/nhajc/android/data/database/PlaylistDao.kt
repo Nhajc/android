@@ -11,6 +11,7 @@ import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.PlaylistWithOwner
 import com.nhajc.android.data.database.model.SongWithArtists
+import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.model.LibrarySort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -131,13 +132,13 @@ interface PlaylistDao {
 
     @Query(
         """
-        SELECT id, updatedAt, savedAt AS membership, coverUrl AS artworkUrl
+        SELECT id, updatedAt, savedAt, coverUrl AS artworkUrl
         FROM Playlists
         WHERE savedAt IS NOT NULL
         ORDER BY id
         """
     )
-    suspend fun playlistsForSync(): List<LibraryRow>
+    suspend fun playlistsForSync(): List<SyncRow>
 
     @Transaction
     @Query(

@@ -11,6 +11,7 @@ import com.nhajc.android.data.database.model.ReleaseEntity
 import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.ReleaseWithArtists
 import com.nhajc.android.data.database.model.SongWithArtists
+import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.model.LibrarySort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -84,13 +85,13 @@ interface ReleaseDao {
 
     @Query(
         """
-        SELECT id, updatedAt, savedAt AS membership, coverUrl AS artworkUrl
+        SELECT id, updatedAt, savedAt, coverUrl AS artworkUrl
         FROM Releases
         WHERE savedAt IS NOT NULL
         ORDER BY id
         """
     )
-    suspend fun releasesForSync(): List<LibraryRow>
+    suspend fun releasesForSync(): List<SyncRow>
 
     @Transaction
     @Query(
