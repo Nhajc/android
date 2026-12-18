@@ -48,7 +48,7 @@ import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeFeed(
+fun HomeFeed(
     uiState: HomeUiState,
     onOpenSearch: () -> Unit,
     onOpenLibrary: (LibraryTab) -> Unit,

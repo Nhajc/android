@@ -123,7 +123,7 @@ fun PlaylistScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlaylistScreen(
+private fun PlaylistScreen(
     uiState: PlaylistUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,

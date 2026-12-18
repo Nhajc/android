@@ -257,7 +257,7 @@ class PlaylistRepository @Inject constructor(
     )
 }
 
-internal suspend fun createPlaylistCopy(
+private suspend fun createPlaylistCopy(
     request: PlaylistRequest,
     removeUnavailableSongs: suspend (Set<Uuid>) -> Unit,
     create: suspend (PlaylistRequest) -> PlaylistSummaryResponse
@@ -298,7 +298,7 @@ private fun HttpException.missingSongIds(): Set<Uuid> {
     }
 }
 
-internal fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
+fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
     id,
     title,
     searchText(title),
@@ -310,7 +310,7 @@ internal fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
     savedAt
 )
 
-internal fun PlaylistResponse.asInfo() = PlaylistInfo(
+fun PlaylistResponse.asInfo() = PlaylistInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),

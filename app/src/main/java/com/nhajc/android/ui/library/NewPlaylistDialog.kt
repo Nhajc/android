@@ -17,12 +17,7 @@ import com.nhajc.android.ui.common.message
 private const val MAX_TITLE_LENGTH = 255
 
 @Composable
-internal fun NewPlaylistDialog(
-    isCreating: Boolean,
-    error: AppError?,
-    onCreate: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
+fun NewPlaylistDialog(isCreating: Boolean, error: AppError?, onCreate: (String) -> Unit, onDismiss: () -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(

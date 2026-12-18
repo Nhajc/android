@@ -69,7 +69,7 @@ fun HomeScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeScreen(
+private fun HomeScreen(
     uiState: HomeUiState,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,

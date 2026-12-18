@@ -27,7 +27,7 @@ import com.nhajc.android.ui.musicmap.VietnamMap
 import kotlin.uuid.Uuid
 
 @Composable
-internal fun HomeMusicMapCard(
+fun HomeMusicMapCard(
     state: HomeMusicMapState,
     onOpenMap: () -> Unit,
     onOpenRegion: (String) -> Unit,

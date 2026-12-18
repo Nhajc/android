@@ -11,7 +11,7 @@ interface SearchRepository {
 
 class SearchRepositoryException(val reason: SearchError, cause: Throwable? = null) : Exception(reason.name, cause)
 
-internal fun validateSearch(query: String, page: Int, size: Int): String {
+fun validateSearch(query: String, page: Int, size: Int): String {
     val trimmed = query.trim()
     if (trimmed.isEmpty() || trimmed.length > 100 || page < 0 || size !in 1..100) {
         throw SearchRepositoryException(SearchError.INVALID_QUERY)
@@ -19,7 +19,7 @@ internal fun validateSearch(query: String, page: Int, size: Int): String {
     return trimmed
 }
 
-internal suspend fun <T> repositoryCall(block: suspend () -> T): T = networkCall(
+suspend fun <T> repositoryCall(block: suspend () -> T): T = networkCall(
     httpError = { error ->
         SearchRepositoryException(
             when (error.code()) {

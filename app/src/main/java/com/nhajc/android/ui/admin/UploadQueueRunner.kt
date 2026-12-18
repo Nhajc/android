@@ -11,7 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Two workers hold their slots through HTTP upload AND server-side processing. */
-internal class UploadQueueRunner(private val retryDelayMillis: Long = 2_000) {
+class UploadQueueRunner(private val retryDelayMillis: Long = 2_000) {
     suspend fun <T> run(
         items: List<UploadQueueItem>,
         upload: suspend (UploadQueueItem, (Float?) -> Unit, () -> Unit) -> T,

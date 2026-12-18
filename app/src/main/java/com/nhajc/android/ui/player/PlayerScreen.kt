@@ -101,7 +101,7 @@ fun PlayerScreen(
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlayerScreen(
+private fun PlayerScreen(
     uiState: PlayerUiState,
     player: Player,
     onSongChange: (String?) -> Unit,

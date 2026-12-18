@@ -367,7 +367,7 @@ private fun SearchMessage(title: String, description: String, onRetry: (() -> Un
 }
 
 @Composable
-internal fun ItemType.label(): String = stringResource(
+private fun ItemType.label(): String = stringResource(
     when (this) {
         ItemType.SONG -> R.string.search_songs
         ItemType.RELEASE -> R.string.search_releases
@@ -384,7 +384,7 @@ private fun ItemType.icon(): ImageVector = when (this) {
 }
 
 @Composable
-internal fun SearchError.message(): String = stringResource(
+private fun SearchError.message(): String = stringResource(
     when (this) {
         SearchError.NETWORK -> R.string.error_network
         SearchError.UNAUTHORIZED -> R.string.error_session_ended
