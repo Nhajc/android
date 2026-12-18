@@ -13,6 +13,7 @@ import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongEntity
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.SongWithArtists
+import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.data.model.DownloadSort
 import com.nhajc.android.data.model.LibrarySort
@@ -138,7 +139,7 @@ interface SongDao {
 
     @Query(
         """
-        SELECT id, updatedAt, favoritedAt AS membership, coverUrl AS artworkUrl
+        SELECT id, updatedAt, favoritedAt AS savedAt, coverUrl AS artworkUrl
         FROM Songs
         WHERE favoritedAt IS NOT NULL
         OR downloadChoice = 'ALWAYS'
@@ -146,7 +147,7 @@ interface SongDao {
         ORDER BY id
         """
     )
-    suspend fun songsForSync(): List<LibraryRow>
+    suspend fun songsForSync(): List<SyncRow>
 
     @Transaction
     @Query(

@@ -7,6 +7,7 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Upsert
 import com.nhajc.android.data.database.model.ArtistEntity
+import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.model.ArtistSort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -44,13 +45,13 @@ interface ArtistDao {
 
     @Query(
         """
-        SELECT id, updatedAt, followedAt AS membership, avatarUrl AS artworkUrl
+        SELECT id, updatedAt, followedAt AS savedAt, avatarUrl AS artworkUrl
         FROM Artists
         WHERE followedAt IS NOT NULL
         ORDER BY id
         """
     )
-    suspend fun artistsForSync(): List<LibraryRow>
+    suspend fun artistsForSync(): List<SyncRow>
 
     @Query(
         "SELECT * FROM Artists WHERE followedAt IS NOT NULL ORDER BY lastActivityAt DESC, searchName, id LIMIT :limit"
