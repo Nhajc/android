@@ -12,13 +12,9 @@ enum class LibraryView { LIST, GRID, COVERS }
 
 data class LibrarySettings(
     val tab: LibraryTab = LibraryTab.RELEASES,
-    val views: Map<LibraryTab, LibraryView> = emptyMap(),
-    val downloadView: LibraryView = LibraryView.LIST,
+    val view: LibraryView = LibraryView.LIST,
     val releaseSort: LibrarySort = LibrarySort.RECENT,
     val playlistSort: LibrarySort = LibrarySort.RECENT,
     val artistSort: ArtistSort = ArtistSort.RECENT,
-    val favoriteSort: LibrarySort = LibrarySort.RECENT,
-    val downloadSort: DownloadSort = DownloadSort.RECENT
-) {
-    val view: LibraryView get() = views[tab] ?: LibraryView.LIST
-}
+    val favoriteSort: LibrarySort = LibrarySort.RECENT
+)

@@ -7,8 +7,9 @@ import com.nhajc.android.data.database.model.QueueItemEntity
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.asModel
+import com.nhajc.android.data.datastore.QueueDataStore
 import com.nhajc.android.data.model.PlaySource
-import com.nhajc.android.data.model.QueuePosition
+import com.nhajc.android.data.model.QueueState
 import com.nhajc.android.data.model.SavedQueue
 import com.nhajc.android.data.model.Song
 import javax.inject.Inject
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.map
 @Singleton
 class QueueRepository @Inject constructor(
     private val database: AppDatabase,
-    private val settingsRepository: SettingsRepository
+    private val queueDataStore: QueueDataStore
 ) {
     private val queueDao = database.queueDao()
 
@@ -36,8 +37,8 @@ class QueueRepository @Inject constructor(
         }
     }
 
-    suspend fun savePosition(position: QueuePosition) {
-        settingsRepository.setQueuePosition(position)
+    suspend fun saveState(state: QueueState) {
+        queueDataStore.setState(state)
     }
 
     suspend fun songs(): List<Song> = observeSongs().first()
@@ -50,8 +51,7 @@ class QueueRepository @Inject constructor(
         } else {
             null
         }
-        val position = settingsRepository.queuePosition.first()
-        return SavedQueue(songs, position, source)
+        return SavedQueue(songs, queueDataStore.getState(), source)
     }
 }
 

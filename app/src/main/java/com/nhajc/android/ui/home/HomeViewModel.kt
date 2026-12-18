@@ -7,8 +7,8 @@ import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.HomeContent
 import com.nhajc.android.data.model.LibraryTab
 import com.nhajc.android.data.repository.HomeRepository
+import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.data.repository.MusicMapRepository
-import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.data.repository.UserRepository
 import com.nhajc.android.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: HomeRepository,
-    private val settings: SettingsRepository,
+    private val library: LibraryRepository,
     private val playback: PlaybackController,
     users: UserRepository,
     private val musicMap: MusicMapRepository
@@ -158,7 +158,7 @@ class HomeViewModel @Inject constructor(
     fun openLibrary(tab: LibraryTab, navigate: () -> Unit) {
         viewModelScope.launch {
             try {
-                settings.setLibraryTab(tab)
+                library.setLibraryTab(tab)
                 navigate()
             } catch (exception: CancellationException) {
                 throw exception

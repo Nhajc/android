@@ -11,13 +11,15 @@ import com.nhajc.android.data.database.model.ArtistEntity
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.UserEntity
 import com.nhajc.android.data.database.model.asModel
-import com.nhajc.android.data.datastore.SessionDataStore
+import com.nhajc.android.data.datastore.LibraryDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.ArtistSort
 import com.nhajc.android.data.model.ArtistSummary
 import com.nhajc.android.data.model.DownloadSort
 import com.nhajc.android.data.model.LibrarySort
+import com.nhajc.android.data.model.LibraryTab
+import com.nhajc.android.data.model.LibraryView
 import com.nhajc.android.data.model.Playlist
 import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.Song
@@ -47,9 +49,10 @@ private const val MIN_QUERY_LENGTH = 3
 
 @Singleton
 class LibraryRepository @Inject constructor(
+    private val libraryDataStore: LibraryDataStore,
     private val libraryApi: LibraryApi,
     private val database: AppDatabase,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     private val downloads: DownloadRepository,
     private val playback: Provider<PlaybackController>
 ) {
@@ -58,6 +61,26 @@ class LibraryRepository @Inject constructor(
     @Volatile private var syncVersion = 0L
     private var syncedUser: Uuid? = null
     private val songDao = database.songDao()
+
+    val librarySettings = libraryDataStore.librarySettings
+    val downloadSort = libraryDataStore.downloadSort
+    val downloadView = libraryDataStore.downloadView
+
+    suspend fun setLibraryTab(tab: LibraryTab) = libraryDataStore.setLibraryTab(tab)
+
+    suspend fun setLibraryView(tab: LibraryTab, view: LibraryView) = libraryDataStore.setLibraryView(tab, view)
+
+    suspend fun setDownloadView(view: LibraryView) = libraryDataStore.setDownloadView(view)
+
+    suspend fun setReleaseSort(sort: LibrarySort) = libraryDataStore.setReleaseSort(sort)
+
+    suspend fun setPlaylistSort(sort: LibrarySort) = libraryDataStore.setPlaylistSort(sort)
+
+    suspend fun setArtistSort(sort: ArtistSort) = libraryDataStore.setArtistSort(sort)
+
+    suspend fun setFavoriteSort(sort: LibrarySort) = libraryDataStore.setFavoriteSort(sort)
+
+    suspend fun setDownloadSort(sort: DownloadSort) = libraryDataStore.setDownloadSort(sort)
 
     fun releases(query: String, sort: LibrarySort): Flow<PagingData<Release>> =
         pager { database.releaseDao().releases(searchKey(query), sort) }
@@ -102,7 +125,7 @@ class LibraryRepository @Inject constructor(
 
     suspend fun sync() {
         val requestedVersion = syncVersion
-        val actor = session.user.first()?.id ?: throw AppException(AppError.SESSION_ENDED)
+        val actor = session.activeAccountId.first() ?: throw AppException(AppError.SESSION_ENDED)
         syncMutex.withLock {
             // Home, app startup and pull-to-refresh share an in-flight successful sync.
             if (syncVersion != requestedVersion && syncedUser == actor) return@withLock
@@ -117,7 +140,7 @@ class LibraryRepository @Inject constructor(
             if (current != actor) throw AppException(AppError.SESSION_ENDED)
             val before = database.withWriteTransaction { database.librarySnapshot() }
             val response = call { libraryApi.sync(before.request()) }
-            if (session.tokens.first() == null) throw AppException(AppError.SESSION_ENDED)
+            if (session.activeAccountId.first() != actor) throw AppException(AppError.SESSION_ENDED)
             val removed = database.withWriteTransaction { database.applySync(response) }
             removeSongMedia(removed)
         }

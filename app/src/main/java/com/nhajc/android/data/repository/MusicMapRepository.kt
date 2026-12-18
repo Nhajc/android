@@ -13,7 +13,6 @@ import androidx.work.WorkManager
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.MusicMapEventEntity
 import com.nhajc.android.data.datastore.MusicMapDataStore
-import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.ArtistSummary
@@ -68,7 +67,7 @@ class MusicMapRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: MusicMapApi,
     private val database: AppDatabase,
-    private val account: SessionDataStore,
+    private val account: AccountSession,
     private val store: MusicMapDataStore
 ) {
     private val dao = database.musicMapDao()
