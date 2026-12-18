@@ -57,6 +57,7 @@ import com.nhajc.android.ui.auth.RegisterScreen
 import com.nhajc.android.ui.downloads.DownloadsScreen
 import com.nhajc.android.ui.home.HomeScreen
 import com.nhajc.android.ui.library.LibraryScreen
+import com.nhajc.android.ui.musicmap.MusicMapRoute
 import com.nhajc.android.ui.player.MiniPlayer
 import com.nhajc.android.ui.player.PlayerScreen
 import com.nhajc.android.ui.playlist.PlaylistScreen
@@ -74,6 +75,9 @@ data object RegisterNavKey : NavKey
 
 @Serializable
 data object HomeNavKey : NavKey
+
+@Serializable
+data class MusicMapNavKey(val region: String = "VN") : NavKey
 
 @Serializable
 data object SearchNavKey : NavKey
@@ -221,9 +225,21 @@ internal fun MainNavigationContent(searchRepository: SearchRepository, isAdmin: 
                         onOpenSettings = { backStack.add(SettingsNavKey) },
                         onOpenSearch = { backStack.add(SearchNavKey) },
                         onOpenLibrary = { backStack.add(LibraryNavKey) },
+                        onOpenMusicMap = { backStack.add(MusicMapNavKey()) },
+                        onOpenMusicRegion = { backStack.add(MusicMapNavKey(it)) },
                         onOpenArtist = { id -> backStack.add(ArtistNavKey(id)) },
                         onOpenRelease = { id -> backStack.add(ReleaseNavKey(id)) },
                         onOpenPlaylist = { id -> backStack.add(PlaylistNavKey(id)) }
+                    )
+                }
+
+                entry<MusicMapNavKey> { key ->
+                    MusicMapRoute(
+                        onBack = { backStack.removeLastOrNull() },
+                        onArtist = { backStack.add(ArtistNavKey(it)) },
+                        onPlaylist = { backStack.add(PlaylistNavKey(it)) },
+                        onRelease = { backStack.add(ReleaseNavKey(it)) },
+                        initialRegion = key.region
                     )
                 }
 

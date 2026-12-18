@@ -64,6 +64,9 @@ class PlaybackService : MediaLibraryService() {
     @Inject
     lateinit var account: SessionDataStore
 
+    @Inject
+    lateinit var musicMap: com.nhajc.android.data.repository.MusicMapRepository
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var session: MediaLibrarySession? = null
@@ -91,6 +94,7 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
         player.addListener(queueListener)
+        MusicListeningTracker(musicMap, scope).attach(player)
 
         session = MediaLibrarySession.Builder(this, player, SessionCallback()).build()
     }

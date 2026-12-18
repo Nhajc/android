@@ -7,12 +7,14 @@ import com.nhajc.android.BuildConfig
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.ArtistDao
 import com.nhajc.android.data.database.LibraryMigration
+import com.nhajc.android.data.database.MusicMapMigration
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.datastore.sessionDataStore
 import com.nhajc.android.data.network.AdminApi
 import com.nhajc.android.data.network.ArtistApi
 import com.nhajc.android.data.network.AuthApi
 import com.nhajc.android.data.network.LibraryApi
+import com.nhajc.android.data.network.MusicMapApi
 import com.nhajc.android.data.network.PlaylistApi
 import com.nhajc.android.data.network.ReleaseApi
 import com.nhajc.android.data.network.SearchApi
@@ -79,6 +81,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun musicMapApi(retrofit: Retrofit): MusicMapApi = retrofit.create()
+
+    @Provides
+    @Singleton
     fun searchRepository(api: SearchApi): SearchRepository = ApiSearchRepository(api)
 
     @Provides
@@ -128,7 +134,7 @@ object AppModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "nhajc.db")
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(LibraryMigration)
+            .addMigrations(LibraryMigration, MusicMapMigration)
             .build()
 
     @Provides

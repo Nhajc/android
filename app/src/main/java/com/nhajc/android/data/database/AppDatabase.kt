@@ -26,14 +26,20 @@ import com.nhajc.android.data.database.model.WantedSongView
         SongArtistCrossRef::class,
         PlaylistEntity::class,
         PlaylistSongCrossRef::class,
-        QueueItemEntity::class
+        QueueItemEntity::class,
+        MusicMapCache::class,
+        MusicMapPreferenceRow::class,
+        MusicMapEventRow::class,
+        MusicMapProgressRow::class
     ],
     views = [WantedSongView::class],
-    version = 2
+    version = 3
 )
 @ColumnTypeConverters(Converters::class)
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun musicMapDao(): MusicMapDao
+
     abstract fun userDao(): UserDao
 
     abstract fun artistDao(): ArtistDao

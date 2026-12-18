@@ -7,6 +7,7 @@ import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.HomeContent
 import com.nhajc.android.data.model.LibraryTab
 import com.nhajc.android.data.repository.HomeRepository
+import com.nhajc.android.data.repository.MusicMapRepository
 import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.data.repository.UserRepository
 import com.nhajc.android.playback.PlaybackController
@@ -32,11 +33,13 @@ class HomeViewModel @Inject constructor(
     private val repository: HomeRepository,
     private val settings: SettingsRepository,
     private val playback: PlaybackController,
-    users: UserRepository
+    users: UserRepository,
+    private val musicMap: MusicMapRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(HomeUiState())
     private var refreshJob: Job? = null
     private var playJob: Job? = null
+    private var mapJob: Job? = null
     private var actor: Uuid? = null
 
     val uiState = combine(
@@ -56,6 +59,7 @@ class HomeViewModel @Inject constructor(
             users.user.map { it?.id }.distinctUntilChanged().collect { id ->
                 refreshJob?.cancel()
                 playJob?.cancel()
+                mapJob?.cancel()
                 actor = id
                 state.value = HomeUiState()
                 if (id != null) refresh()
@@ -64,6 +68,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun refresh() {
+        refreshMusicMap()
         if (actor == null || refreshJob?.isActive == true) return
         state.update { it.copy(isRefreshing = true, error = null) }
         refreshJob = viewModelScope.launch {
@@ -80,6 +85,71 @@ class HomeViewModel @Inject constructor(
                         isRefreshing = false,
                         error = (exception as? AppException)?.error ?: AppError.SERVER
                     )
+                }
+            }
+        }
+    }
+
+    fun refreshMusicMap() {
+        val owner = actor ?: return
+        if (mapJob?.isActive == true) return
+        state.update { it.copy(musicMap = it.musicMap.copy(loading = true, error = null)) }
+        mapJob = viewModelScope.launch {
+            try {
+                val regions = musicMap.regions()
+                currentCoroutineContext().ensureActive()
+                if (actor != owner) return@launch
+                state.update { it.copy(musicMap = it.musicMap.copy(regions = regions)) }
+                var overview = musicMap.overview(7)
+                val detail = try {
+                    musicMap.detail("VN", 7, overview.snapshotId)
+                } catch (error: AppException) {
+                    if (error.error != AppError.CONFLICT) throw error
+                    overview = musicMap.overview(7)
+                    musicMap.detail("VN", 7, overview.snapshotId)
+                }
+                currentCoroutineContext().ensureActive()
+                if (actor != owner) return@launch
+                state.update {
+                    it.copy(
+                        musicMap = it.musicMap.copy(
+                            overview = overview,
+                            songs = detail.songs.take(3),
+                            loading = false
+                        )
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (actor == owner) {
+                    state.update {
+                        it.copy(
+                            musicMap = it.musicMap.copy(
+                                loading = false,
+                                error = (error as? AppException)?.error ?: AppError.SERVER
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun playMapSong(id: Uuid) {
+        if (playJob?.isActive == true) return
+        val songs = state.value.musicMap.songs
+        val index = songs.indexOfFirst { it.id == id }
+        if (index < 0) return
+        playJob = viewModelScope.launch {
+            try {
+                playback.play(songs, index)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                state.update {
+                    it.copy(musicMap = it.musicMap.copy(error = (error as? AppException)?.error ?: AppError.SERVER))
                 }
             }
         }

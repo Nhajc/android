@@ -1,0 +1,352 @@
+{
+  "version": "vn-8b78ba511871",
+  "commit": "8b78ba5118715e1fa81769286724db79346abf52",
+  "source": "https://github.com/thanglequoc/vietnamese-provinces-database",
+  "upstream": "https://sapnhap.bando.com.vn",
+  "license": "MIT",
+  "sha256": "0141d588821a1f02d2f7b72e2b5ded74dcd4d12519473ee19ecec03bae565733",
+  "regions": [
+    {
+      "code": "01",
+      "name": "Thành phố Hà Nội",
+      "centerLat": 20.9744795,
+      "centerLon": 105.652626,
+      "west": 105.28695,
+      "south": 20.564756,
+      "east": 106.018302,
+      "north": 21.384203
+    },
+    {
+      "code": "04",
+      "name": "Tỉnh Cao Bằng",
+      "centerLat": 22.739007,
+      "centerLon": 106.04961499999999,
+      "west": 105.264845,
+      "south": 22.358478,
+      "east": 106.834385,
+      "north": 23.119536
+    },
+    {
+      "code": "08",
+      "name": "Tỉnh Tuyên Quang",
+      "centerLat": 22.448023499999998,
+      "centerLon": 104.9641855,
+      "west": 104.334341,
+      "south": 21.502739,
+      "east": 105.59403,
+      "north": 23.393308
+    },
+    {
+      "code": "11",
+      "name": "Tỉnh Điện Biên",
+      "centerLat": 21.7217305,
+      "centerLon": 102.86826099999999,
+      "west": 102.141487,
+      "south": 20.894821,
+      "east": 103.595035,
+      "north": 22.54864
+    },
+    {
+      "code": "12",
+      "name": "Tỉnh Lai Châu",
+      "centerLat": 22.249702,
+      "centerLon": 103.1506895,
+      "west": 102.318061,
+      "south": 21.687088,
+      "east": 103.983318,
+      "north": 22.812316
+    },
+    {
+      "code": "14",
+      "name": "Tỉnh Sơn La",
+      "centerLat": 21.302895499999998,
+      "centerLon": 104.117565,
+      "west": 103.213318,
+      "south": 20.574944,
+      "east": 105.021812,
+      "north": 22.030847
+    },
+    {
+      "code": "15",
+      "name": "Tỉnh Lào Cai",
+      "centerLat": 22.087004,
+      "centerLon": 104.3130405,
+      "west": 103.526827,
+      "south": 21.328475,
+      "east": 105.099254,
+      "north": 22.845533
+    },
+    {
+      "code": "19",
+      "name": "Tỉnh Thái Nguyên",
+      "centerLat": 22.0341565,
+      "centerLon": 105.8372245,
+      "west": 105.429601,
+      "south": 21.326626,
+      "east": 106.244848,
+      "north": 22.741687
+    },
+    {
+      "code": "20",
+      "name": "Tỉnh Lạng Sơn",
+      "centerLat": 21.8926115,
+      "centerLon": 106.7282645,
+      "west": 106.093722,
+      "south": 21.324301,
+      "east": 107.362807,
+      "north": 22.460922
+    },
+    {
+      "code": "22",
+      "name": "Thành phố Quảng Ninh",
+      "centerLat": 21.23924,
+      "centerLon": 107.2615475,
+      "west": 106.43726,
+      "south": 20.717361,
+      "east": 108.085835,
+      "north": 21.664779
+    },
+    {
+      "code": "24",
+      "name": "Thành phố Bắc Ninh",
+      "centerLat": 21.2985725,
+      "centerLon": 106.4550395,
+      "west": 105.879743,
+      "south": 20.970044,
+      "east": 107.030336,
+      "north": 21.627101
+    },
+    {
+      "code": "25",
+      "name": "Tỉnh Phú Thọ",
+      "centerLat": 21.013574,
+      "centerLon": 105.38555645,
+      "west": 104.812105,
+      "south": 20.306507,
+      "east": 105.854744,
+      "north": 21.720641
+    },
+    {
+      "code": "31",
+      "name": "Thành phố Hải Phòng",
+      "centerLat": 20.916533,
+      "centerLon": 106.4819635,
+      "west": 106.126171,
+      "south": 20.125148,
+      "east": 107.739616,
+      "north": 21.234481
+    },
+    {
+      "code": "33",
+      "name": "Tỉnh Hưng Yên",
+      "centerLat": 20.626053,
+      "centerLon": 106.273004,
+      "west": 105.893333,
+      "south": 20.244262,
+      "east": 106.652675,
+      "north": 21.007844
+    },
+    {
+      "code": "37",
+      "name": "Tỉnh Ninh Bình",
+      "centerLat": 20.313482,
+      "centerLon": 106.064399,
+      "west": 105.541688,
+      "south": 19.922382,
+      "east": 106.58711,
+      "north": 20.704582
+    },
+    {
+      "code": "38",
+      "name": "Tỉnh Thanh Hoá",
+      "centerLat": 19.979847,
+      "centerLon": 105.2237975,
+      "west": 104.373788,
+      "south": 19.288795,
+      "east": 106.073807,
+      "north": 20.670899
+    },
+    {
+      "code": "40",
+      "name": "Tỉnh Nghệ An",
+      "centerLat": 19.2754425,
+      "centerLon": 104.838539,
+      "west": 103.872845,
+      "south": 18.553563,
+      "east": 105.804233,
+      "north": 19.997322
+    },
+    {
+      "code": "42",
+      "name": "Tỉnh Hà Tĩnh",
+      "centerLat": 18.3410815,
+      "centerLon": 105.80516399999999,
+      "west": 105.102024,
+      "south": 17.914372,
+      "east": 106.508304,
+      "north": 18.806728
+    },
+    {
+      "code": "44",
+      "name": "Tỉnh Quảng Trị",
+      "centerLat": 17.195691500000002,
+      "centerLon": 106.4960035,
+      "west": 105.606055,
+      "south": 16.300464,
+      "east": 107.385952,
+      "north": 18.090919
+    },
+    {
+      "code": "46",
+      "name": "Thành phố Huế",
+      "centerLat": 16.37004,
+      "centerLon": 107.61235049999999,
+      "west": 107.03254,
+      "south": 15.996149,
+      "east": 108.192161,
+      "north": 16.743931
+    },
+    {
+      "code": "48",
+      "name": "Thành phố Đà Nẵng",
+      "centerLat": 15.584885,
+      "centerLon": 107.9727915,
+      "west": 107.208588,
+      "south": 14.953287,
+      "east": 112.736122,
+      "north": 17.120279
+    },
+    {
+      "code": "51",
+      "name": "Tỉnh Quảng Ngãi",
+      "centerLat": 14.6747845,
+      "centerLon": 108.20658850000001,
+      "west": 107.331266,
+      "south": 13.923521,
+      "east": 109.142641,
+      "north": 15.433333
+    },
+    {
+      "code": "52",
+      "name": "Tỉnh Gia Lai",
+      "centerLat": 13.8504495,
+      "centerLon": 108.372607,
+      "west": 107.448344,
+      "south": 12.997231,
+      "east": 109.29687,
+      "north": 14.703668
+    },
+    {
+      "code": "56",
+      "name": "Tỉnh Khánh Hoà",
+      "centerLat": 12.088452,
+      "centerLon": 109.004433,
+      "west": 108.549378,
+      "south": 7.183812,
+      "east": 117.827998,
+      "north": 12.869092
+    },
+    {
+      "code": "66",
+      "name": "Tỉnh Đắk Lắk",
+      "centerLat": 12.928702999999999,
+      "centerLon": 108.46970400000001,
+      "west": 107.482394,
+      "south": 12.161823,
+      "east": 109.457014,
+      "north": 13.695583
+    },
+    {
+      "code": "68",
+      "name": "Tỉnh Lâm Đồng",
+      "centerLat": 11.6918825,
+      "centerLon": 108.0368115,
+      "west": 107.203486,
+      "south": 10.486296,
+      "east": 108.96677,
+      "north": 12.813424
+    },
+    {
+      "code": "75",
+      "name": "Thành phố Đồng Nai",
+      "centerLat": 11.439855999999999,
+      "centerLon": 106.9937915,
+      "west": 106.411796,
+      "south": 10.579703,
+      "east": 107.575787,
+      "north": 12.300009
+    },
+    {
+      "code": "79",
+      "name": "Thành phố Hồ Chí Minh",
+      "centerLat": 11.0301158,
+      "centerLon": 106.88662835,
+      "west": 106.327727,
+      "south": 8.631498,
+      "east": 107.56973,
+      "north": 11.502677
+    },
+    {
+      "code": "80",
+      "name": "Tỉnh Tây Ninh",
+      "centerLat": 11.0899335,
+      "centerLon": 106.12269549999999,
+      "west": 105.499718,
+      "south": 10.395975,
+      "east": 106.745673,
+      "north": 11.783892
+    },
+    {
+      "code": "82",
+      "name": "Tỉnh Đồng Tháp",
+      "centerLat": 10.512679700000001,
+      "centerLon": 105.999304,
+      "west": 105.186424,
+      "south": 10.135172,
+      "east": 106.812184,
+      "north": 10.974078
+    },
+    {
+      "code": "86",
+      "name": "Tỉnh Vĩnh Long",
+      "centerLat": 9.9352085,
+      "centerLon": 106.23575650000001,
+      "west": 105.68095,
+      "south": 9.528662,
+      "east": 106.848014,
+      "north": 10.341755
+    },
+    {
+      "code": "91",
+      "name": "Tỉnh An Giang",
+      "centerLat": 10.1738305,
+      "centerLon": 105.0054375,
+      "west": 102.877703,
+      "south": 9.286736,
+      "east": 105.573884,
+      "north": 10.963408
+    },
+    {
+      "code": "92",
+      "name": "Thành phố Cần Thơ",
+      "centerLat": 9.786250500000001,
+      "centerLon": 105.76282950000001,
+      "west": 105.223977,
+      "south": 9.246475,
+      "east": 106.301682,
+      "north": 10.326026
+    },
+    {
+      "code": "96",
+      "name": "Tỉnh Cà Mau",
+      "centerLat": 9.1006685,
+      "centerLon": 105.2846335,
+      "west": 104.520498,
+      "south": 8.413653,
+      "east": 105.858648,
+      "north": 9.637633
+    }
+  ],
+  "polygonComponents": 403,
+  "geometryProcessing": "Properties reduced; coordinates and polygon/ring membership retained unchanged"
+}
