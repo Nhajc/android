@@ -9,4 +9,7 @@ import com.nhajc.android.data.database.model.UserEntity
 interface UserDao {
     @Upsert
     suspend fun upsert(users: List<UserEntity>)
+
+    @Query("DELETE FROM Users WHERE id NOT IN (SELECT ownerId FROM Playlists)")
+    suspend fun deleteUnusedUsers()
 }

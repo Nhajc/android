@@ -14,7 +14,6 @@ import com.nhajc.android.data.database.model.ReleaseEntity
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongEntity
 import com.nhajc.android.data.database.model.UserEntity
-import com.nhajc.android.data.database.model.WantedSongView
 
 @Database(
     entities = [
@@ -28,8 +27,7 @@ import com.nhajc.android.data.database.model.WantedSongView
         PlaylistSongCrossRef::class,
         QueueItemEntity::class
     ],
-    views = [WantedSongView::class],
-    version = 2
+    version = 1
 )
 @ColumnTypeConverters(Converters::class)
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
@@ -45,6 +43,4 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
 
     abstract fun queueDao(): QueueDao
-
-    abstract fun libraryDao(): LibraryDao
 }

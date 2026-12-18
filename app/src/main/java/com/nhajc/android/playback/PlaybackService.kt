@@ -196,14 +196,13 @@ class PlaybackService : MediaLibraryService() {
                 account.accountMutex.withLock {
                     if (account.activeAccountId.first() != entry.actor) return@withLock
                     database.withWriteTransaction {
-                        val library = database.libraryDao()
-                        library.playFavorite(songId, time)
-                        library.playCredits(songId, time)
+                        database.songDao().playFavorite(songId, time)
+                        database.artistDao().playCredits(songId, time)
                         val source = entry.source
                         if (source != null) {
                             when (source.type) {
-                                PlaySourceType.RELEASE -> library.playRelease(source.id, time)
-                                PlaySourceType.PLAYLIST -> library.playPlaylist(source.id, time)
+                                PlaySourceType.RELEASE -> database.releaseDao().playRelease(source.id, time)
+                                PlaySourceType.PLAYLIST -> database.playlistDao().playPlaylist(source.id, time)
                             }
                         }
                     }

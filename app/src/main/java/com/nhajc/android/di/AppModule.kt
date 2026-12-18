@@ -6,7 +6,6 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.nhajc.android.BuildConfig
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.ArtistDao
-import com.nhajc.android.data.database.LibraryMigration
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.datastore.sessionDataStore
 import com.nhajc.android.data.network.AdminApi
@@ -128,7 +127,6 @@ object AppModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "nhajc.db")
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(LibraryMigration)
             .build()
 
     @Provides

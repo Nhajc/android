@@ -1,7 +1,6 @@
 package com.nhajc.android.data.database.model
 
 import androidx.room3.ColumnInfo
-import androidx.room3.DatabaseView
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -12,6 +11,8 @@ import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.data.model.Song
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+
+enum class DownloadChoice { INHERIT, ALWAYS, NEVER }
 
 data class SongInfo(
     val id: Uuid,
@@ -30,18 +31,14 @@ data class SongInfo(
 @Entity(
     tableName = "Songs",
     primaryKeys = ["id"],
-    indices = [Index(value = ["releaseId"])]
+    indices = [Index(value = ["releaseId", "trackNumber", "id"])]
 )
 data class SongEntity(
     @Embedded val info: SongInfo,
-    @ColumnInfo(
-        defaultValue = "INHERIT"
-    ) val downloadChoice: DownloadChoice = DownloadChoice.INHERIT,
+    @ColumnInfo(defaultValue = "INHERIT") val downloadChoice: DownloadChoice = DownloadChoice.INHERIT,
     val fileQuality: AudioQuality? = null,
     val downloadedAt: Instant? = null
 )
-
-enum class DownloadChoice { INHERIT, ALWAYS, NEVER }
 
 @Entity(
     tableName = "SongArtists",
@@ -82,25 +79,6 @@ data class SongWithArtists(
     @Relation(parentColumns = ["id"], entityColumns = ["songId"])
     val credits: List<SongArtistCrossRef>
 )
-
-@DatabaseView(
-    viewName = "WantedSongs",
-    value = """
-        SELECT id FROM Songs WHERE downloadChoice = 'ALWAYS'
-        UNION
-        SELECT s.id FROM Songs s
-        JOIN Releases r ON r.id = s.releaseId
-        WHERE r.downloadedAt IS NOT NULL AND s.downloadChoice != 'NEVER'
-        UNION
-        SELECT s.id FROM Songs s
-        JOIN PlaylistSongs ps ON ps.songId = s.id
-        JOIN Playlists p ON p.id = ps.playlistId
-        WHERE p.downloadedAt IS NOT NULL AND s.downloadChoice != 'NEVER'
-    """
-)
-data class WantedSongView(val id: Uuid)
-
-data class SongFile(val id: Uuid, val fileQuality: AudioQuality?)
 
 fun SongWithArtists.asModel(): Song {
     val positions = credits.associate { it.artistId to it.position }
