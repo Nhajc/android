@@ -13,8 +13,9 @@ import com.nhajc.android.data.network.model.Slice
 import com.nhajc.android.data.network.model.SongResponse
 import com.nhajc.android.data.network.model.TypedItemResponse
 import com.nhajc.android.data.network.model.UnknownItem
+import javax.inject.Inject
 
-class ApiSearchRepository(private val api: SearchApi) : SearchRepository {
+class ApiSearchRepository @Inject constructor(private val api: SearchApi) : SearchRepository {
     override suspend fun search(query: String, category: ItemType?, page: Int, size: Int): SearchPageViewModel =
         repositoryCall {
             val keyword = validateSearch(query, page, size)
