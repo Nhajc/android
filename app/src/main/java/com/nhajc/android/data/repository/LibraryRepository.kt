@@ -57,34 +57,33 @@ class LibraryRepository @Inject constructor(
 
     @Volatile private var syncVersion = 0L
     private var syncedUser: Uuid? = null
-    private val libraryDao = database.libraryDao()
     private val songDao = database.songDao()
 
     fun releases(query: String, sort: LibrarySort): Flow<PagingData<Release>> =
-        pager { libraryDao.releases(searchKey(query), sort) }
+        pager { database.releaseDao().releases(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
     fun playlists(query: String, sort: LibrarySort): Flow<PagingData<Playlist>> =
-        pager { libraryDao.playlists(searchKey(query), sort) }
+        pager { database.playlistDao().playlists(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
     fun artists(query: String, sort: ArtistSort): Flow<PagingData<ArtistSummary>> =
-        pager { libraryDao.artists(searchKey(query), sort) }
+        pager { database.artistDao().artists(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
     fun songs(query: String, sort: LibrarySort): Flow<PagingData<Song>> =
-        pager { libraryDao.songs(searchKey(query), sort) }
+        pager { songDao.songs(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
     fun downloads(query: String, sort: DownloadSort): Flow<PagingData<Song>> =
-        pager { libraryDao.downloads(searchKey(query), sort) }
+        pager { songDao.downloads(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
     suspend fun favoriteList(query: String, sort: LibrarySort): List<Song> =
-        libraryDao.songList(searchKey(query), sort).map { it.asModel() }
+        songDao.songList(searchKey(query), sort).map { it.asModel() }
 
     suspend fun downloadList(query: String, sort: DownloadSort): List<Song> =
-        libraryDao.downloadList(searchKey(query), sort).map { it.asModel() }
+        songDao.downloadList(searchKey(query), sort).map { it.asModel() }
 
     fun song(id: Uuid): Flow<Song?> = songDao.observe(id).map { it?.asModel() }
 
@@ -127,7 +126,7 @@ class LibraryRepository @Inject constructor(
     // Called while holding the account lock.
     internal suspend fun removeUnavailableSongs(ids: Set<Uuid>) = withContext(NonCancellable) {
         database.withWriteTransaction {
-            for (id in ids) songDao.delete(id)
+            ids.chunked(500).forEach { songDao.deleteByIds(it) }
         }
         removeSongMedia(ids)
     }

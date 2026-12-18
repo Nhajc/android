@@ -22,10 +22,10 @@ import kotlin.uuid.Uuid
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal suspend fun AppDatabase.librarySnapshot() = LibrarySnapshot(
-    libraryDao().releasesForSync(),
-    libraryDao().playlistsForSync(),
-    libraryDao().artistsForSync(),
-    libraryDao().songsForSync()
+    releaseDao().releasesForSync(),
+    playlistDao().playlistsForSync(),
+    artistDao().artistsForSync(),
+    songDao().songsForSync()
 )
 
 internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
@@ -73,13 +73,9 @@ internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
         releaseDao.removeStaleDiscographyCredits(artist.id, artist.releases.map { it.id })
     }
 
-    for (id in data.unsavedReleaseIds) {
-        releaseDao.clearMembership(id)
-        releaseDao.setDownloadedAt(id, null)
-    }
+    for (id in data.unsavedReleaseIds) releaseDao.clearMembership(id)
     for (id in data.unsavedPlaylistIds) {
         playlistDao.clearMembership(id)
-        playlistDao.setDownloadedAt(id, null)
         playlistDao.setRemoteRemoved(id, false)
     }
     for (id in data.unfollowedArtistIds) artistDao.clearMembership(id)
@@ -97,8 +93,12 @@ internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
         removed.addAll(songDao.songIdsForRelease(id))
         releaseDao.delete(id)
     }
-    for (id in removed) songDao.delete(id)
-    libraryDao().deleteUnused()
+    removed.chunked(500).forEach { songDao.deleteByIds(it) }
+    playlistDao.deleteUnusedPlaylists()
+    songDao.deleteUnusedSongs()
+    releaseDao.deleteUnusedReleases()
+    artistDao.deleteUnusedArtists()
+    userDao().deleteUnusedUsers()
     return removed
 }
 

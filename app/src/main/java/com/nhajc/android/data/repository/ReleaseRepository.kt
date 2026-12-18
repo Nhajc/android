@@ -81,7 +81,7 @@ class ReleaseRepository @Inject constructor(
 
             val ids = release.songs.mapTo(HashSet()) { it.id }
             val stale = songDao.songIdsForRelease(id).filterNot { it in ids }.toSet()
-            for (songId in stale) songDao.delete(songId)
+            stale.chunked(500).forEach { songDao.deleteByIds(it) }
             stale
         }
         if (removed.isNotEmpty()) {
@@ -98,10 +98,7 @@ class ReleaseRepository @Inject constructor(
             releaseDao.markSaved(id, Clock.System.now())
         } else {
             call { libraryApi.unsaveRelease(id) }
-            database.withWriteTransaction {
-                releaseDao.clearMembership(id)
-                releaseDao.setDownloadedAt(id, null)
-            }
+            releaseDao.clearMembership(id)
         }
     }
 

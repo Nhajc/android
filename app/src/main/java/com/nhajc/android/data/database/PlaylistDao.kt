@@ -1,5 +1,6 @@
 package com.nhajc.android.data.database
 
+import androidx.paging.PagingSource
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
@@ -10,6 +11,7 @@ import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.PlaylistWithOwner
 import com.nhajc.android.data.database.model.SongWithArtists
+import com.nhajc.android.data.model.LibrarySort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
@@ -44,13 +46,13 @@ interface PlaylistDao {
     )
     fun observeOwned(ownerId: Uuid): Flow<List<PlaylistWithOwner>>
 
+    @Query("SELECT songId FROM PlaylistSongs WHERE playlistId = :id ORDER BY position")
+    suspend fun songIds(id: Uuid): List<Uuid>
+
     @Upsert(entity = PlaylistEntity::class)
     suspend fun upsertFromServer(playlists: List<PlaylistInfo>)
 
-    @Query("UPDATE Playlists SET savedAt = NULL, lastActivityAt = NULL")
-    suspend fun clearLastActivityAt()
-
-    @Query("UPDATE Playlists SET savedAt = NULL, lastActivityAt = NULL WHERE id = :id")
+    @Query("UPDATE Playlists SET savedAt = NULL, lastActivityAt = NULL, downloadedAt = NULL WHERE id = :id")
     suspend fun clearMembership(id: Uuid)
 
     @Query(
@@ -90,19 +92,15 @@ interface PlaylistDao {
     suspend fun insertSongs(songs: List<PlaylistSongCrossRef>)
 
     @Query(
-        "SELECT COALESCE(MAX(position) + 1, 0) FROM PlaylistSongs WHERE playlistId = :playlistId"
-    )
-    suspend fun nextPosition(playlistId: Uuid): Int
-
-    @Query(
         """
         INSERT OR IGNORE INTO PlaylistSongs(playlistId, songId, position)
-        SELECT :playlistId, :songId, :position
+        SELECT :playlistId, :songId,
+               (SELECT COALESCE(MAX(position) + 1, 0) FROM PlaylistSongs WHERE playlistId = :playlistId)
         WHERE EXISTS (SELECT 1 FROM Songs WHERE id = :songId)
           AND EXISTS (SELECT 1 FROM Playlists WHERE id = :playlistId)
         """
     )
-    suspend fun insertSongIfCached(playlistId: Uuid, songId: Uuid, position: Int): Long
+    suspend fun insertSongIfCached(playlistId: Uuid, songId: Uuid): Long
 
     @Query("UPDATE Playlists SET updatedAt = NULL WHERE id = :id")
     suspend fun invalidateUpdatedAt(id: Uuid)
@@ -115,7 +113,7 @@ interface PlaylistDao {
     @Transaction
     suspend fun appendSong(playlistId: Uuid, songId: Uuid, now: Instant) {
         invalidateUpdatedAt(playlistId)
-        if (insertSongIfCached(playlistId, songId, nextPosition(playlistId)) != -1L) {
+        if (insertSongIfCached(playlistId, songId) != -1L) {
             recordAppend(playlistId, now)
         }
     }
@@ -125,4 +123,53 @@ interface PlaylistDao {
         deleteSongs(playlistId)
         insertSongs(songs)
     }
+
+    @Query(
+        "SELECT DISTINCT coverUrl FROM Playlists WHERE coverUrl IS NOT NULL AND downloadedAt IS NOT NULL AND NOT isRemoteRemoved"
+    )
+    fun observeOfflineCoverUrls(): Flow<List<String>>
+
+    @Query(
+        """
+        SELECT id, updatedAt, savedAt AS membership, coverUrl AS artworkUrl
+        FROM Playlists
+        WHERE savedAt IS NOT NULL
+        ORDER BY id
+        """
+    )
+    suspend fun playlistsForSync(): List<LibraryRow>
+
+    @Transaction
+    @Query(
+        "SELECT * FROM Playlists WHERE savedAt IS NOT NULL ORDER BY lastActivityAt DESC, searchTitle, id LIMIT :limit"
+    )
+    fun homePlaylists(limit: Int): Flow<List<PlaylistWithOwner>>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM Playlists
+        WHERE savedAt IS NOT NULL
+          AND (:query IS NULL OR instr(searchTitle, :query) > 0)
+          AND (:sort != 'DOWNLOADED' OR downloadedAt IS NOT NULL)
+        ORDER BY
+          CASE WHEN :sort = 'RECENT' THEN lastActivityAt END DESC,
+          CASE WHEN :sort = 'DOWNLOADED' THEN downloadedAt END DESC,
+          CASE WHEN :sort = 'ARTIST' THEN (SELECT username FROM Users WHERE Users.id = Playlists.ownerId) END COLLATE NOCASE,
+          searchTitle,
+          id
+        """
+    )
+    fun playlists(query: String?, sort: LibrarySort): PagingSource<Int, PlaylistWithOwner>
+
+    @Query("DELETE FROM Playlists WHERE savedAt IS NULL AND downloadedAt IS NULL")
+    suspend fun deleteUnusedPlaylists()
+
+    @Query(
+        """
+        UPDATE Playlists SET lastActivityAt = :time
+        WHERE id = :id AND savedAt IS NOT NULL AND lastActivityAt < :time AND isRemoteRemoved = 0
+    """
+    )
+    suspend fun playPlaylist(id: Uuid, time: Instant)
 }

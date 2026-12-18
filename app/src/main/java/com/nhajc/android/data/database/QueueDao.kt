@@ -11,13 +11,13 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface QueueDao {
     @Transaction
-    @Query("SELECT s.* FROM Songs s JOIN QueueItems q ON q.songId = s.id ORDER BY q.position")
+    @Query("SELECT s.* FROM Songs s JOIN QueueSongs q ON q.songId = s.id ORDER BY q.position")
     fun observeSongs(): Flow<List<SongWithArtists>>
 
-    @Query("SELECT * FROM QueueItems ORDER BY position LIMIT 1")
+    @Query("SELECT * FROM QueueSongs ORDER BY position LIMIT 1")
     suspend fun firstItem(): QueueItemEntity?
 
-    @Query("DELETE FROM QueueItems")
+    @Query("DELETE FROM QueueSongs")
     suspend fun deleteAll()
 
     @Insert
