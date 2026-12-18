@@ -25,6 +25,7 @@ fun SongMenuButton(
     isFavorite: Boolean,
     isFavoriteEnabled: Boolean,
     hasDownload: Boolean = false,
+    downloadEnabled: Boolean = true,
     onFavoriteClick: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
     onDownloadClick: (() -> Unit)? = null
@@ -70,6 +71,7 @@ fun SongMenuButton(
             if (onDownloadClick != null) {
                 DownloadMenuItem(
                     isRemove = hasDownload,
+                    enabled = downloadEnabled,
                     onClick = {
                         expanded = false
                         onDownloadClick()
@@ -81,18 +83,13 @@ fun SongMenuButton(
 }
 
 @Composable
-fun DownloadMenuItem(isRemove: Boolean, onClick: () -> Unit) {
-    if (isRemove) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.remove_download)) },
-            leadingIcon = { Icon(Icons.Outlined.FileDownloadOff, contentDescription = null) },
-            onClick = onClick
-        )
-    } else {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.download)) },
-            leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
-            onClick = onClick
-        )
-    }
+fun DownloadMenuItem(isRemove: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val label = if (isRemove) R.string.remove_download else R.string.download
+    val icon = if (isRemove) Icons.Outlined.FileDownloadOff else Icons.Outlined.Download
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        enabled = enabled,
+        onClick = onClick
+    )
 }

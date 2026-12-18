@@ -39,6 +39,9 @@ data class PlaylistUiState(
             songs.isNotEmpty()
         }
 
+    val isDownloading: Boolean
+        get() = songs.any { it.id in downloadProgress }
+
     val canRemoveDownload: Boolean
         get() = playlist?.isDownloadSelected == true
 }
