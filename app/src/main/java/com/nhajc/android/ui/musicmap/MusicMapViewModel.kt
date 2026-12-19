@@ -29,8 +29,8 @@ class MusicMapViewModel @Inject constructor(
     private val playback: PlaybackController,
     users: UserRepository
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(MusicMapUiState())
-    val state = mutable.asStateFlow()
+    private val state = MutableStateFlow(MusicMapUiState())
+    val uiState = state.asStateFlow()
     private var readJob: Job? = null
     private var searchJob: Job? = null
     private var regionInitialized = false
@@ -43,43 +43,43 @@ class MusicMapViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            mutable.update { it.copy(regions = repository.regions()) }
+            state.update { it.copy(regions = repository.regions()) }
             refresh()
         }
         viewModelScope.launch {
             repository.settings.collect { settings ->
-                mutable.update { it.copy(settings = settings) }
+                state.update { it.copy(settings = settings) }
             }
         }
         viewModelScope.launch {
             users.user.collect { user ->
-                mutable.update { it.copy(isAdmin = user?.role == UserRole.ADMIN) }
+                state.update { it.copy(isAdmin = user?.role == UserRole.ADMIN) }
             }
         }
     }
 
     fun query(value: String) {
-        mutable.update { it.copy(query = value) }
+        state.update { it.copy(query = value) }
     }
 
     fun listMode(value: Boolean) {
-        mutable.update { it.copy(listMode = value) }
+        state.update { it.copy(listMode = value) }
     }
 
     fun tab(value: Int) {
-        mutable.update { it.copy(tab = value) }
+        state.update { it.copy(tab = value) }
         if (value == 3) searchCandidates(state.value.candidateQuery)
     }
 
     fun select(code: String) {
         if (state.value.busy) return
-        mutable.update { it.copy(selected = code, detail = null, tab = if (code == "VN") 0 else it.tab, error = null) }
+        state.update { it.copy(selected = code, detail = null, tab = if (code == "VN") 0 else it.tab, error = null) }
         refresh()
     }
 
     fun period(days: Int) {
         if (state.value.busy || days !in listOf(7, 30)) return
-        mutable.update { it.copy(days = days, detail = null) }
+        state.update { it.copy(days = days, detail = null) }
         refresh()
     }
 
@@ -88,7 +88,7 @@ class MusicMapViewModel @Inject constructor(
         readJob?.cancel()
         val selected = state.value.selected
         val days = state.value.days
-        mutable.update { it.copy(loading = true, error = null) }
+        state.update { it.copy(loading = true, error = null) }
         readJob = viewModelScope.launch {
             try {
                 repository.requestSync()
@@ -102,7 +102,7 @@ class MusicMapViewModel @Inject constructor(
                     overview = repository.overview(days)
                     repository.detail(selected, days, overview.snapshotId)
                 }
-                mutable.update { it.copy(overview = overview, detail = detail) }
+                state.update { it.copy(overview = overview, detail = detail) }
             } catch (
                 error: CancellationException
             ) {
@@ -110,16 +110,16 @@ class MusicMapViewModel @Inject constructor(
             } catch (
                 error: Exception
             ) {
-                mutable.update { it.copy(error = error.asMapError()) }
+                state.update { it.copy(error = error.asMapError()) }
             } finally {
-                if (currentCoroutineContext().isActive) mutable.update { it.copy(loading = false) }
+                if (currentCoroutineContext().isActive) state.update { it.copy(loading = false) }
             }
         }
     }
 
     fun setSettingsOpen(open: Boolean) {
         if (state.value.busy) return
-        mutable.update { it.copy(settingsOpen = open, error = null) }
+        state.update { it.copy(settingsOpen = open, error = null) }
         if (open) {
             viewModelScope.launch {
                 try {
@@ -129,7 +129,7 @@ class MusicMapViewModel @Inject constructor(
                 ) {
                     throw error
                 } catch (error: Exception) {
-                    mutable.update { it.copy(error = error.asMapError()) }
+                    state.update { it.copy(error = error.asMapError()) }
                 }
             }
         }
@@ -137,7 +137,7 @@ class MusicMapViewModel @Inject constructor(
 
     fun saveSettings(enabled: Boolean, code: String?) = operation {
         repository.setSettings(enabled, code)
-        mutable.update { it.copy(settingsOpen = false) }
+        state.update { it.copy(settingsOpen = false) }
     }
 
     fun play(index: Int) {
@@ -147,19 +147,19 @@ class MusicMapViewModel @Inject constructor(
 
     fun candidateType(type: String) {
         searchJob?.cancel()
-        mutable.update { it.copy(candidateType = type, candidateQuery = "", candidates = emptyList()) }
+        state.update { it.copy(candidateType = type, candidateQuery = "", candidates = emptyList()) }
         searchCandidates("")
     }
 
     fun searchCandidates(query: String) {
         searchJob?.cancel()
-        mutable.update { it.copy(candidateQuery = query, searching = true) }
+        state.update { it.copy(candidateQuery = query, searching = true) }
         val type = state.value.candidateType
         searchJob = viewModelScope.launch {
             try {
                 delay(300)
                 val items = repository.candidates(type, query)
-                mutable.update { it.copy(candidates = items) }
+                state.update { it.copy(candidates = items) }
             } catch (
                 error: CancellationException
             ) {
@@ -167,16 +167,16 @@ class MusicMapViewModel @Inject constructor(
             } catch (
                 error: Exception
             ) {
-                mutable.update { it.copy(error = error.asMapError()) }
+                state.update { it.copy(error = error.asMapError()) }
             } finally {
-                if (currentCoroutineContext().isActive) mutable.update { it.copy(searching = false) }
+                if (currentCoroutineContext().isActive) state.update { it.copy(searching = false) }
             }
         }
     }
 
     fun editArtist(candidate: MusicMapAssignmentCandidate?, link: MusicMapArtistLink? = null) {
         if (state.value.busy) return
-        mutable.update {
+        state.update {
             it.copy(
                 editorArtist = candidate,
                 editorLink = link?.linkId,
@@ -188,11 +188,11 @@ class MusicMapViewModel @Inject constructor(
     }
 
     fun kind(value: String) {
-        mutable.update { it.copy(editorKind = value) }
+        state.update { it.copy(editorKind = value) }
     }
 
     fun note(value: String) {
-        mutable.update { it.copy(editorNote = value) }
+        state.update { it.copy(editorNote = value) }
     }
 
     fun saveArtist() {
@@ -201,7 +201,7 @@ class MusicMapViewModel @Inject constructor(
         if (s.editorNote.trim().length !in 1..500) return
         operation {
             repository.assignArtist(s.selected, artist.id, s.editorKind, s.editorNote, s.editorLink)
-            mutable.update { it.copy(editorArtist = null) }
+            state.update { it.copy(editorArtist = null) }
         }
     }
 
@@ -231,7 +231,7 @@ class MusicMapViewModel @Inject constructor(
     private fun operation(block: suspend () -> Unit) {
         if (state.value.busy) return
         readJob?.cancel()
-        mutable.update { it.copy(busy = true, loading = false, error = null) }
+        state.update { it.copy(busy = true, loading = false, error = null) }
         viewModelScope.launch {
             var success = false
             try {
@@ -244,9 +244,9 @@ class MusicMapViewModel @Inject constructor(
             } catch (
                 error: Exception
             ) {
-                mutable.update { it.copy(error = error.asMapError()) }
+                state.update { it.copy(error = error.asMapError()) }
             } finally {
-                mutable.update { it.copy(busy = false) }
+                state.update { it.copy(busy = false) }
             }
             if (success) refresh()
         }
