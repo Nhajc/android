@@ -3,7 +3,7 @@ package com.nhajc.android
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.data.repository.UserRepository
@@ -37,7 +37,7 @@ class MainActivityViewModel @Inject constructor(
                 if (accountId != null) {
                     try {
                         libraryRepository.sync()
-                    } catch (exception: AppException) {
+                    } catch (exception: LibraryException) {
                         Log.w(TAG, "Library sync failed", exception)
                     }
                 }

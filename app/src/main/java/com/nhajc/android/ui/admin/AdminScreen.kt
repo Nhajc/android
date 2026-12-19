@@ -3,6 +3,7 @@ package com.nhajc.android.ui.admin
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,10 +98,8 @@ import coil3.compose.AsyncImage
 import com.nhajc.android.R
 import com.nhajc.android.data.model.AdminError
 import com.nhajc.android.data.model.AdminFile
-import com.nhajc.android.data.model.AdminPage
-import com.nhajc.android.data.model.AdminRelease
-import com.nhajc.android.data.model.AdminUiState
 import com.nhajc.android.data.model.AdminValidation
+import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.ReleaseType
 import com.nhajc.android.data.model.UploadQueueItem
 import com.nhajc.android.data.model.UploadStatus
@@ -378,7 +377,7 @@ private fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBa
                                         CatalogActionRow(state.busy, { onEvent(AdminEvent.EditGenre(genre)) }, {
                                             onEvent(
                                                 AdminEvent.Delete(
-                                                    com.nhajc.android.data.model.CatalogDeletion(
+                                                    CatalogDeletion(
                                                         "genre",
                                                         genre.id,
                                                         genre.name
@@ -407,7 +406,7 @@ private fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBa
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 if (state.editingArtist != null) {
                                     AsyncImage(
-                                        state.artist?.artist?.avatarUrl,
+                                        state.artist?.avatarUrl,
                                         stringResource(R.string.manage_current_image),
                                         Modifier.size(100.dp),
                                         contentScale = ContentScale.Crop
@@ -580,14 +579,14 @@ private fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBa
                             } else {
                                 state.artist?.let { detail ->
                                     item {
-                                        CatalogCard(detail.artist.name, null, detail.artist.avatarUrl, artist = true)
+                                        CatalogCard(detail.name, null, detail.avatarUrl, artist = true)
                                         CatalogActionRow(state.busy, { onEvent(AdminEvent.EditArtist) }, {
                                             onEvent(
                                                 AdminEvent.Delete(
-                                                    com.nhajc.android.data.model.CatalogDeletion(
+                                                    CatalogDeletion(
                                                         "artist",
-                                                        detail.artist.id,
-                                                        detail.artist.name
+                                                        detail.id,
+                                                        detail.name
                                                     )
                                                 )
                                             )
@@ -626,7 +625,7 @@ private fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBa
                                             CatalogActionRow(state.busy, { onEvent(AdminEvent.EditRelease) }, {
                                                 onEvent(
                                                     AdminEvent.Delete(
-                                                        com.nhajc.android.data.model.CatalogDeletion(
+                                                        CatalogDeletion(
                                                             "release",
                                                             detail.release.id,
                                                             detail.release.title
@@ -1034,9 +1033,13 @@ private fun CatalogCard(
 }
 
 @Composable
-private fun ReleaseCard(release: AdminRelease, onClick: (() -> Unit)? = null) = CatalogCard(
+private fun ReleaseCard(release: Release, onClick: (() -> Unit)? = null) = CatalogCard(
     release.title,
-    listOf(release.artists.joinToString(", "), release.date, stringResource(release.type.label())).filter {
+    listOf(
+        release.artists.joinToString(", ") { it.name },
+        release.releaseDate.toString(),
+        stringResource(release.releaseType.label())
+    ).filter {
         it.isNotEmpty()
     }.joinToString(" · "),
     release.coverUrl,
@@ -1185,20 +1188,21 @@ private fun ReleaseType.label() = when (this) {
     ReleaseType.UNKNOWN -> R.string.admin_unknown_type
 }
 
-fun AdminError.message() = when (this) {
+@StringRes
+fun AdminError.message(): Int = when (this) {
     AdminError.ARTIST_IN_USE -> R.string.manage_artist_in_use
     AdminError.INVALID_INPUT -> R.string.admin_invalid_input
     AdminError.INVALID_DATE -> R.string.admin_invalid_date
     AdminError.ARTISTS_REQUIRED -> R.string.admin_artists_required
     AdminError.TOO_MANY_SELECTIONS -> R.string.admin_too_many_selections
     AdminError.GENRE_EXISTS -> R.string.admin_genre_exists
-    AdminError.INVALID_IMAGE -> R.string.error_invalid_avatar
+    AdminError.INVALID_IMAGE -> R.string.error_invalid_image
     AdminError.INVALID_AUDIO -> R.string.admin_invalid_audio
     AdminError.IMAGE_TOO_LARGE -> R.string.admin_image_too_large
     AdminError.AUDIO_TOO_LARGE -> R.string.admin_audio_too_large
     AdminError.FILE_UNAVAILABLE -> R.string.admin_file_unavailable
     AdminError.NETWORK -> R.string.error_network
-    AdminError.UNAUTHORIZED -> R.string.error_session_ended
+    AdminError.SESSION_ENDED -> R.string.error_session_ended
     AdminError.FORBIDDEN -> R.string.admin_access_required
     AdminError.NOT_FOUND -> R.string.admin_not_found
     AdminError.CONFLICT -> R.string.admin_conflict
@@ -1206,6 +1210,7 @@ fun AdminError.message() = when (this) {
     AdminError.UNSUPPORTED_AUDIO -> R.string.admin_unsupported_audio
     AdminError.BUSY -> R.string.admin_server_busy
     AdminError.UNAVAILABLE -> R.string.admin_service_unavailable
+    AdminError.INVALID_RESPONSE -> R.string.error_invalid_response
     AdminError.SERVER -> R.string.error_server
     AdminError.ORDER_CHANGED -> R.string.admin_order_changed
 }

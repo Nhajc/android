@@ -15,7 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.SearchRepository
-import com.nhajc.android.ui.common.message
+import com.nhajc.android.ui.library.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import kotlin.uuid.Uuid
 
@@ -61,16 +61,16 @@ fun SearchRoute(
         onRetry = controller::retry,
         onLoadMore = controller::loadMore,
         onSongClick = { item ->
-            val songs = model.items.mapNotNull { it.song }
-            val index = songs.indexOfFirst { it.id == item.song?.id }
+            val songs = model.items.filterIsInstance<Song>()
+            val index = songs.indexOfFirst { it.id == item.id }
 
             if (index >= 0) {
                 playbackViewModel.play(songs, index)
             }
         },
-        onArtistClick = { item -> onOpenArtist(Uuid.parse(item.id)) },
-        onReleaseClick = { item -> onOpenRelease(Uuid.parse(item.id)) },
-        onPlaylistClick = { item -> onOpenPlaylist(Uuid.parse(item.id)) },
+        onArtistClick = { item -> onOpenArtist(item.id) },
+        onReleaseClick = { item -> onOpenRelease(item.id) },
+        onPlaylistClick = { item -> onOpenPlaylist(item.id) },
         songActions = songActions,
         onToggleFavorite = { song -> playbackViewModel.toggleFavorite(song, controller::updateFavorite) },
         onAddToPlaylist = { songToAdd = it },

@@ -53,7 +53,7 @@ import com.nhajc.android.ui.common.DownloadMenuItem
 import com.nhajc.android.ui.common.SaveButton
 import com.nhajc.android.ui.common.SongRow
 import com.nhajc.android.ui.common.label
-import com.nhajc.android.ui.common.message
+import com.nhajc.android.ui.library.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.time.Instant
@@ -111,6 +111,7 @@ private fun ReleaseScreen(
     var addingSong by remember { mutableStateOf<Song?>(null) }
 
     val errorMessage = uiState.error?.let { stringResource(it.message()) }
+        ?: uiState.favoriteError?.let { stringResource(it.message()) }
 
     LaunchedEffect(errorMessage, release == null) {
         if (errorMessage != null && release != null) {
@@ -321,6 +322,7 @@ private fun ReleaseScreenPreview() {
     val release = Release(
         id = Uuid.random(),
         title = "Glass Antenna",
+        songCount = 3,
         releaseType = ReleaseType.ALBUM,
         releaseDate = LocalDate(2025, 6, 20),
         coverUrl = null,

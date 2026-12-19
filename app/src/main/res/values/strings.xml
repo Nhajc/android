@@ -46,7 +46,7 @@
     <string name="error_invalid_credentials">Wrong username, email or password.</string>
     <string name="error_user_exists">This username or email is already taken.</string>
     <string name="error_invalid_input">Check the fields and try again.</string>
-    <string name="error_invalid_avatar">Use a JPEG or PNG image up to 5 MB.</string>
+    <string name="error_invalid_image">Use a JPEG or PNG image up to 5 MB.</string>
     <string name="error_session_ended">Your session has ended. Log in again.</string>
     <string name="error_network">Can\'t reach Nhajc. Try again.</string>
     <string name="error_server">Nhajc is having problems. Try again later.</string>
@@ -58,7 +58,6 @@
     <string name="try_again">Try again</string>
     <string name="close_search">Close search</string>
     <string name="find_in_library">Find in library</string>
-    <string name="find_in_downloads">Find in downloads</string>
     <string name="releases">Releases</string>
     <string name="playlists">Playlists</string>
     <string name="artists">Artists</string>
@@ -149,7 +148,7 @@
     <string name="search_playlists">Playlists</string>
     <string name="search_artists">Artists</string>
     <string name="search_invalid_query">Enter between 1 and 100 characters.</string>
-    <string name="search_invalid_response">The server returned an unsupported response.</string>
+    <string name="error_invalid_response">The server returned an unsupported response.</string>
     <string name="search_unknown_error">Something went wrong. Try again.</string>
     <plurals name="search_results_loaded">
         <item quantity="one">%d result loaded</item>

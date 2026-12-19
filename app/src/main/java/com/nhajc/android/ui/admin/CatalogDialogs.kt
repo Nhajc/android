@@ -19,8 +19,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nhajc.android.R
-import com.nhajc.android.data.model.AdminUiState
-import com.nhajc.android.data.model.CatalogDeletion
 
 @Composable
 fun CatalogActionRow(busy: Boolean, edit: () -> Unit, delete: () -> Unit) {

@@ -1,7 +1,8 @@
 package com.nhajc.android.ui.release
 
-import com.nhajc.android.data.model.AppError
+import com.nhajc.android.data.model.LibraryError
 import com.nhajc.android.data.model.Release
+import com.nhajc.android.data.model.ReleaseError
 import com.nhajc.android.data.model.Song
 import kotlin.uuid.Uuid
 
@@ -10,7 +11,8 @@ data class ReleaseUiState(
     val songs: List<Song> = emptyList(),
     val downloadProgress: Map<Uuid, Float> = emptyMap(),
     val isUpdatingSave: Boolean = false,
-    val error: AppError? = null
+    val favoriteError: LibraryError? = null,
+    val error: ReleaseError? = null
 ) {
     val canDownload: Boolean
         get() = if (canRemoveDownload) {

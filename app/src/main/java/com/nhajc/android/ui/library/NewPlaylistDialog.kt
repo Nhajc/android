@@ -11,13 +11,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.nhajc.android.R
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.ui.common.message
+import com.nhajc.android.data.model.PlaylistError
+import com.nhajc.android.ui.playlist.message
 
 private const val MAX_TITLE_LENGTH = 255
 
 @Composable
-fun NewPlaylistDialog(isCreating: Boolean, error: AppError?, onCreate: (String) -> Unit, onDismiss: () -> Unit) {
+fun NewPlaylistDialog(isCreating: Boolean, error: PlaylistError?, onCreate: (String) -> Unit, onDismiss: () -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(

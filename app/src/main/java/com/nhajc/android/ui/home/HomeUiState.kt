@@ -1,7 +1,8 @@
 package com.nhajc.android.ui.home
 
-import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.HomeContent
+import com.nhajc.android.data.model.LibraryError
+import com.nhajc.android.data.model.MusicMapError
 import com.nhajc.android.data.model.MusicMapOverview
 import com.nhajc.android.data.model.MusicRegion
 import com.nhajc.android.data.model.Song
@@ -11,7 +12,7 @@ data class HomeUiState(
     val user: User? = null,
     val content: HomeContent = HomeContent(),
     val isRefreshing: Boolean = false,
-    val error: AppError? = null,
+    val error: LibraryError? = null,
     val musicMap: HomeMusicMapState = HomeMusicMapState()
 )
 
@@ -20,5 +21,5 @@ data class HomeMusicMapState(
     val overview: MusicMapOverview? = null,
     val songs: List<Song> = emptyList(),
     val loading: Boolean = false,
-    val error: AppError? = null
+    val error: MusicMapError? = null
 )

@@ -64,7 +64,7 @@ import com.nhajc.android.ui.common.ArtistLine
 import com.nhajc.android.ui.common.CoverImage
 import com.nhajc.android.ui.common.DownloadIndicator
 import com.nhajc.android.ui.common.SongMenuButton
-import com.nhajc.android.ui.common.message
+import com.nhajc.android.ui.library.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.launch

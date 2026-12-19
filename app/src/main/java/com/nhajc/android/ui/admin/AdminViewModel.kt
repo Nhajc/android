@@ -3,13 +3,11 @@ package com.nhajc.android.ui.admin
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AdminArtist
 import com.nhajc.android.data.model.AdminError
 import com.nhajc.android.data.model.AdminException
-import com.nhajc.android.data.model.AdminPage
-import com.nhajc.android.data.model.AdminUiState
 import com.nhajc.android.data.model.AdminValidation
 import com.nhajc.android.data.model.ArtistDraft
+import com.nhajc.android.data.model.ArtistSummary
 import com.nhajc.android.data.model.ReleaseDraft
 import com.nhajc.android.data.model.ReleaseType
 import com.nhajc.android.data.model.UploadQueueItem
@@ -46,11 +44,11 @@ sealed interface AdminEvent {
 
     data class SongDescription(val value: String) : AdminEvent
 
-    data class SongArtist(val artist: AdminArtist, val remove: Boolean = false, val offset: Int = 0) : AdminEvent
+    data class SongArtist(val artist: ArtistSummary, val remove: Boolean = false, val offset: Int = 0) : AdminEvent
 
     data object SaveSong : AdminEvent
 
-    data class Delete(val target: com.nhajc.android.data.model.CatalogDeletion?) : AdminEvent
+    data class Delete(val target: CatalogDeletion?) : AdminEvent
 
     data object ConfirmDelete : AdminEvent
 
@@ -66,7 +64,7 @@ sealed interface AdminEvent {
 
     data class ToggleGenre(val id: Uuid) : AdminEvent
 
-    data class AddArtist(val artist: AdminArtist) : AdminEvent
+    data class AddArtist(val artist: ArtistSummary) : AdminEvent
 
     data class RemoveArtist(val id: Uuid) : AdminEvent
 
@@ -92,7 +90,7 @@ sealed interface AdminEvent {
 
     data class EditUpload(val id: Uuid?) : AdminEvent
 
-    data class AddSongArtist(val artist: AdminArtist) : AdminEvent
+    data class AddSongArtist(val artist: ArtistSummary) : AdminEvent
 
     data class RemoveSongArtist(val id: Uuid) : AdminEvent
 
@@ -164,7 +162,7 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
             AdminEvent.EditArtist -> state.value.artist?.let { detail ->
                 navigate(AdminPage.NEW_ARTIST)
                 mutableState.update {
-                    it.copy(editingArtist = detail.artist.id, artistDraft = ArtistDraft(detail.artist.name))
+                    it.copy(editingArtist = detail.id, artistDraft = ArtistDraft(detail.name))
                 }
             }
 
@@ -175,9 +173,9 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                         editingRelease = detail.release.id,
                         releaseDraft = ReleaseDraft(
                             detail.release.title,
-                            detail.release.type,
-                            detail.release.date,
-                            detail.artistCredits,
+                            detail.release.releaseType,
+                            detail.release.releaseDate.toString(),
+                            detail.release.artists,
                             detail.genreIds
                         )
                     )
@@ -588,9 +586,9 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                             it.copy(
                                 pickerArtists = (
                                     (if (page == 0) emptyList() else it.pickerArtists) +
-                                        result.items
+                                        result.content
                                     ).distinctBy { a -> a.id },
-                                pickerPage = result.page,
+                                pickerPage = page,
                                 morePickerArtists = result.hasNext
                             )
                         } else {
@@ -604,11 +602,11 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                                         } else {
                                             it.artists
                                         }
-                                        ) + result.items
+                                        ) + result.content
                                     ).distinctBy { a ->
                                     a.id
                                 },
-                                listPage = result.page,
+                                listPage = page,
                                 hasNext = result.hasNext
                             )
                         }
@@ -620,9 +618,9 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                         it.copy(
                             releases = (
                                 (if (page == 0) emptyList() else it.releases) +
-                                    result.items
+                                    result.content
                                 ).distinctBy { r -> r.id },
-                            listPage = result.page,
+                            listPage = page,
                             hasNext = result.hasNext
                         )
                     }
@@ -664,9 +662,9 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                                 } else {
                                     it.genres
                                 }
-                                ) + result.items
+                                ) + result.content
                             ).distinctBy { g -> g.id },
-                        genrePage = result.page,
+                        genrePage = page,
                         moreGenres = result.hasNext
                     )
                 }
@@ -773,7 +771,7 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                         return@runOperation
                     }
                     val result = repository.createArtist(snapshot.artistDraft)
-                    detailId = result.artist.id
+                    detailId = result.id
                     mutableState.update {
                         it.copy(page = AdminPage.ARTIST, artist = result, artistDraft = ArtistDraft(), saved = true)
                     }
@@ -816,7 +814,7 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
     private fun runOperation(action: suspend () -> Unit) {
         if (state.value.busy || !state.value.isAdmin) return
         mutableState.update {
-            it.copy(busy = true, error = null, saved = false, uploadProgress = 0f, processingAudio = false)
+            it.copy(busy = true, error = null, saved = false)
         }
         operation = viewModelScope.launch {
             try {
@@ -830,7 +828,7 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
             ) {
                 mutableState.update { it.copy(error = e.adminError()) }
             } finally {
-                mutableState.update { it.copy(busy = false, processingAudio = false, uploadProgress = null) }
+                mutableState.update { it.copy(busy = false) }
             }
         }
     }
@@ -902,7 +900,7 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
                         UploadQueueItem(
                             file = file,
                             title = title,
-                            artists = state.value.release?.artistCredits.orEmpty()
+                            artists = state.value.release?.release?.artists.orEmpty()
                         )
                 } catch (
                     exception: CancellationException
@@ -925,54 +923,43 @@ class AdminViewModel @Inject constructor(private val repository: AdminRepository
             mutableState.update { it.copy(error = AdminError.INVALID_INPUT) }
             return
         }
-        mutableState.update { it.copy(queueRunning = true) }
         runOperation {
-            try {
-                UploadQueueRunner().run(
-                    waiting,
-                    { item, progress, processing ->
-                        repository.stageSong(releaseId, item.file, progress, processing)
-                    },
-                    { item ->
-                        mutableState.update { state ->
-                            state.copy(
-                                uploadQueue = state.uploadQueue.map {
-                                    if (it.id ==
-                                        item.id
-                                    ) {
-                                        item
-                                    } else {
-                                        it
-                                    }
-                                }
-                            )
-                        }
-                    },
-                    { item, prepared ->
-                        item.copy(
-                            status = UploadStatus.DONE,
-                            progress = 1f,
-                            uploadedId = prepared.id,
-                            durationSeconds = prepared.durationSeconds
+            UploadQueueRunner().run(
+                waiting,
+                { item, progress, processing ->
+                    repository.stageSong(releaseId, item.file, progress, processing)
+                },
+                { item ->
+                    mutableState.update { state ->
+                        state.copy(
+                            uploadQueue = state.uploadQueue.map {
+                                if (it.id == item.id) item else it
+                            }
                         )
                     }
-                )
-                // Refresh the baseline before reviewing; staged audio is not in this list.
-                try {
-                    val refreshed = repository.getRelease(releaseId)
-                    mutableState.update { it.copy(release = refreshed) }
-                    if (state.value.uploadQueue.all { it.status == UploadStatus.DONE }) reviewUploads()
-                } catch (
-                    exception: CancellationException
-                ) {
-                    throw exception
-                } catch (
-                    exception: Exception
-                ) {
-                    mutableState.update { it.copy(error = exception.adminError()) }
+                },
+                { item, prepared ->
+                    item.copy(
+                        status = UploadStatus.DONE,
+                        progress = 1f,
+                        uploadedId = prepared.id,
+                        durationSeconds = prepared.durationSeconds
+                    )
                 }
-            } finally {
-                mutableState.update { it.copy(queueRunning = false) }
+            )
+            // Refresh the baseline before reviewing; staged audio is not in this list.
+            try {
+                val refreshed = repository.getRelease(releaseId)
+                mutableState.update { it.copy(release = refreshed) }
+                if (state.value.uploadQueue.all { it.status == UploadStatus.DONE }) reviewUploads()
+            } catch (
+                exception: CancellationException
+            ) {
+                throw exception
+            } catch (
+                exception: Exception
+            ) {
+                mutableState.update { it.copy(error = exception.adminError()) }
             }
         }
     }

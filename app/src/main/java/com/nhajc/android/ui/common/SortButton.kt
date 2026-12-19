@@ -1,5 +1,6 @@
 package com.nhajc.android.ui.common
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -18,14 +19,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.nhajc.android.R
+import com.nhajc.android.data.model.LibrarySort
 
 @Composable
-fun <T> SortButton(
-    options: List<T>,
-    selected: T,
-    label: @Composable (T) -> String,
-    onSelect: (T) -> Unit,
+fun SortButton(
+    options: List<LibrarySort>,
+    selected: LibrarySort,
+    onSelect: (LibrarySort) -> Unit,
+    isPlaylist: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -40,7 +44,7 @@ fun <T> SortButton(
 
             Spacer(Modifier.width(8.dp))
 
-            Text(label(selected))
+            Text(stringResource(selected.label(isPlaylist)))
         }
 
         DropdownMenu(
@@ -49,7 +53,7 @@ fun <T> SortButton(
         ) {
             for (option in options) {
                 DropdownMenuItem(
-                    text = { Text(label(option)) },
+                    text = { Text(stringResource(option.label(isPlaylist))) },
                     onClick = {
                         expanded = false
                         onSelect(option)
@@ -63,4 +67,12 @@ fun <T> SortButton(
             }
         }
     }
+}
+
+@StringRes
+private fun LibrarySort.label(isPlaylist: Boolean): Int = when (this) {
+    LibrarySort.RECENT -> R.string.sort_recent
+    LibrarySort.NAME -> R.string.sort_name
+    LibrarySort.ARTIST -> if (isPlaylist) R.string.sort_owner else R.string.sort_artist
+    LibrarySort.DOWNLOADED -> R.string.sort_downloaded
 }

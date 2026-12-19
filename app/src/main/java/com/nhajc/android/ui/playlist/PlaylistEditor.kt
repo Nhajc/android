@@ -40,10 +40,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nhajc.android.R
-import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.PlaylistEdit
+import com.nhajc.android.data.model.PlaylistError
 import com.nhajc.android.ui.common.CoverImage
-import com.nhajc.android.ui.common.message
 import kotlin.uuid.Uuid
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -53,7 +52,7 @@ fun PlaylistEditor(
     draft: PlaylistEdit?,
     loading: Boolean,
     saving: Boolean,
-    editError: AppError?,
+    editError: PlaylistError?,
     needsReload: Boolean,
     onTitleChange: (String) -> Unit,
     onPrivacyChange: (Boolean) -> Unit,

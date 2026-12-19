@@ -2,9 +2,9 @@ package com.nhajc.android.ui.release
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.PlaySource
-import com.nhajc.android.data.model.PlaySourceType
+import com.nhajc.android.data.model.CollectionType
+import com.nhajc.android.data.model.LibraryException
+import com.nhajc.android.data.model.ReleaseException
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
@@ -47,13 +47,13 @@ class ReleaseViewModel @AssistedInject constructor(
     }
 
     fun refresh() {
-        state.update { it.copy(error = null) }
+        state.update { it.copy(error = null, favoriteError = null) }
 
         viewModelScope.launch {
             try {
                 releaseRepository.refresh(releaseId)
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: ReleaseException) {
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             }
         }
     }
@@ -61,7 +61,7 @@ class ReleaseViewModel @AssistedInject constructor(
     fun onSongClick(index: Int) {
         val id = uiState.value.release?.id ?: return
         viewModelScope.launch {
-            playbackController.play(uiState.value.songs, index, PlaySource(PlaySourceType.RELEASE, id))
+            playbackController.play(uiState.value.songs, index, CollectionType.RELEASE, id)
         }
     }
 
@@ -72,7 +72,7 @@ class ReleaseViewModel @AssistedInject constructor(
     fun onShuffleClick() {
         val id = uiState.value.release?.id ?: return
         viewModelScope.launch {
-            playbackController.shuffle(uiState.value.songs, PlaySource(PlaySourceType.RELEASE, id))
+            playbackController.shuffle(uiState.value.songs, CollectionType.RELEASE, id)
         }
     }
 
@@ -84,13 +84,13 @@ class ReleaseViewModel @AssistedInject constructor(
             return
         }
 
-        state.update { it.copy(isUpdatingSave = true, error = null) }
+        state.update { it.copy(isUpdatingSave = true, error = null, favoriteError = null) }
 
         viewModelScope.launch {
             try {
                 releaseRepository.setSaved(release.id, !release.isSaved)
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: ReleaseException) {
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             } finally {
                 state.update { it.copy(isUpdatingSave = false) }
             }
@@ -101,8 +101,8 @@ class ReleaseViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 libraryRepository.setFavorite(song, !song.isFavorited)
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: LibraryException) {
+                state.update { it.copy(error = null, favoriteError = exception.error) }
             }
         }
     }
@@ -123,8 +123,8 @@ class ReleaseViewModel @AssistedInject constructor(
                 }
 
                 downloadRepository.setReleaseDownloaded(release.id, true)
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: ReleaseException) {
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             }
         }
     }
@@ -134,7 +134,7 @@ class ReleaseViewModel @AssistedInject constructor(
     }
 
     fun onErrorShown() {
-        state.update { it.copy(error = null) }
+        state.update { it.copy(error = null, favoriteError = null) }
     }
 
     @AssistedFactory

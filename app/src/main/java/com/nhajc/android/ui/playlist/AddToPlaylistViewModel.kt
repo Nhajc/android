@@ -2,8 +2,8 @@ package com.nhajc.android.ui.playlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.Playlist
+import com.nhajc.android.data.model.PlaylistException
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.PlaylistRepository
 import com.nhajc.android.data.repository.UserRepository
@@ -79,7 +79,7 @@ class AddToPlaylistViewModel @Inject constructor(
             try {
                 block()
                 state.update { it.copy(isNewPlaylistOpen = false, addedTo = title) }
-            } catch (exception: AppException) {
+            } catch (exception: PlaylistException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
                 state.update { it.copy(isWorking = false) }

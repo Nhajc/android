@@ -2,10 +2,12 @@ package com.nhajc.android.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.HomeContent
+import com.nhajc.android.data.model.LibraryError
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.model.LibraryTab
+import com.nhajc.android.data.model.MusicMapError
+import com.nhajc.android.data.model.MusicMapException
 import com.nhajc.android.data.repository.HomeRepository
 import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.data.repository.MusicMapRepository
@@ -47,7 +49,7 @@ class HomeViewModel @Inject constructor(
         users.user,
         repository.content.catch { exception ->
             if (exception is CancellationException) throw exception
-            state.update { it.copy(error = AppError.SERVER) }
+            state.update { it.copy(error = LibraryError.SERVER) }
             emit(HomeContent())
         }
     ) { current, user, content ->
@@ -83,7 +85,7 @@ class HomeViewModel @Inject constructor(
                 state.update {
                     it.copy(
                         isRefreshing = false,
-                        error = (exception as? AppException)?.error ?: AppError.SERVER
+                        error = (exception as? LibraryException)?.error ?: LibraryError.SERVER
                     )
                 }
             }
@@ -103,8 +105,8 @@ class HomeViewModel @Inject constructor(
                 var overview = musicMap.overview(7)
                 val detail = try {
                     musicMap.detail("VN", 7, overview.snapshotId)
-                } catch (error: AppException) {
-                    if (error.error != AppError.CONFLICT) throw error
+                } catch (error: MusicMapException) {
+                    if (error.error != MusicMapError.CONFLICT) throw error
                     overview = musicMap.overview(7)
                     musicMap.detail("VN", 7, overview.snapshotId)
                 }
@@ -128,7 +130,7 @@ class HomeViewModel @Inject constructor(
                         it.copy(
                             musicMap = it.musicMap.copy(
                                 loading = false,
-                                error = (error as? AppException)?.error ?: AppError.SERVER
+                                error = (error as? MusicMapException)?.error ?: MusicMapError.SERVER
                             )
                         )
                     }
@@ -149,7 +151,7 @@ class HomeViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 state.update {
-                    it.copy(musicMap = it.musicMap.copy(error = (error as? AppException)?.error ?: AppError.SERVER))
+                    it.copy(musicMap = it.musicMap.copy(error = MusicMapError.SERVER))
                 }
             }
         }
@@ -163,7 +165,7 @@ class HomeViewModel @Inject constructor(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                state.update { it.copy(error = AppError.SERVER) }
+                state.update { it.copy(error = LibraryError.SERVER) }
             }
         }
     }
@@ -179,7 +181,7 @@ class HomeViewModel @Inject constructor(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                state.update { it.copy(error = (exception as? AppException)?.error ?: AppError.SERVER) }
+                state.update { it.copy(error = LibraryError.SERVER) }
             }
         }
     }
