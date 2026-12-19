@@ -78,7 +78,7 @@ import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.data.model.ThemeMode
 import com.nhajc.android.data.model.User
 import com.nhajc.android.data.model.UserRole
-import com.nhajc.android.ui.auth.message
+import com.nhajc.android.ui.auth.login.message
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
 

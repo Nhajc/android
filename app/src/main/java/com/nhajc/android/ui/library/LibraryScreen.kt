@@ -62,8 +62,8 @@ import com.nhajc.android.ui.common.SortButton
 import com.nhajc.android.ui.common.UserAvatarButton
 import com.nhajc.android.ui.common.ViewStyleButton
 import com.nhajc.android.ui.common.label
-import com.nhajc.android.ui.playlist.AddToPlaylistScreen
-import com.nhajc.android.ui.playlist.NewPlaylistDialog
+import com.nhajc.android.ui.playlist.addtoplaylist.AddToPlaylistScreen
+import com.nhajc.android.ui.playlist.playlist.NewPlaylistDialog
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow

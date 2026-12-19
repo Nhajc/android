@@ -56,7 +56,7 @@ import com.nhajc.android.ui.common.SaveButton
 import com.nhajc.android.ui.common.SongRow
 import com.nhajc.android.ui.common.label
 import com.nhajc.android.ui.library.message
-import com.nhajc.android.ui.playlist.AddToPlaylistScreen
+import com.nhajc.android.ui.playlist.addtoplaylist.AddToPlaylistScreen
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
