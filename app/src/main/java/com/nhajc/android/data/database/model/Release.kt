@@ -80,6 +80,7 @@ fun ReleaseWithArtists.asModel(): Release {
         releaseDate = release.info.releaseDate,
         coverUrl = release.info.coverUrl,
         artists = sortedArtists.map { it.asModel() },
+        songCount = release.info.songCount,
         isSaved = release.info.savedAt != null,
         isDownloadSelected = release.downloadedAt != null
     )
