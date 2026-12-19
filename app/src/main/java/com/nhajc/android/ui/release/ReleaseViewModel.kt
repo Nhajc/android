@@ -109,7 +109,7 @@ class ReleaseViewModel @AssistedInject constructor(
 
     fun onSongDownloadClick(song: Song) {
         viewModelScope.launch {
-            downloadRepository.setSongDownloaded(song.id, song.fileQuality == null)
+            downloadRepository.setSongDownloaded(song.id, !song.isDownloaded)
         }
     }
 

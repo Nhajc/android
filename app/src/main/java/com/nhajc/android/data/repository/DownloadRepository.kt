@@ -13,7 +13,6 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.DownloadChoice
-import com.nhajc.android.data.database.model.SongFile
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.download.SongDownloadService
@@ -24,11 +23,11 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -38,10 +37,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -81,7 +78,6 @@ class DownloadRepository @Inject constructor(
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Main)
 
-    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
     fun start() {
         downloadManager.addListener(StateListener())
         if (downloadManager.isInitialized) initialized.complete(Unit)
@@ -106,38 +102,26 @@ class DownloadRepository @Inject constructor(
                 coroutineScope {
                     launch {
                         combine(
-                            database.libraryDao().observeOfflineArtwork().distinctUntilChanged(),
+                            releaseDao.observeOfflineCoverUrls(),
+                            playlistDao.observeOfflineCoverUrls(),
+                            songDao.observeOfflineCoverUrls(),
                             artworkRefresh
-                        ) { urls, _ -> urls }.collectLatest { urls ->
-                            for (url in urls.groupBy { it.substringBefore('?') }.values) {
-                                artwork.fetch(accountId, url.maxBy { it.substringAfter("X-Amz-Date=", "") })
-                            }
-                        }
-                    }
-
-                    launch {
-                        settingsRepository.downloadQuality
-                            .flatMapLatest { quality ->
-                                songDao.observeSongsToDownload(quality).map { songs -> quality to songs }
-                            }
-                            .distinctUntilChanged()
-                            .collect { (quality, _) ->
-                                withDownloadAccount(accountId) {
-                                    if (settingsRepository.downloadQuality.first() == quality) {
-                                        addDownloads(songDao.observeSongsToDownload(quality).first(), quality)
-                                    }
+                        ) { releases, playlists, songs, _ -> (releases + playlists + songs).distinct() }
+                            .collectLatest { urls ->
+                                for (url in urls.groupBy { it.substringBefore('?') }.values) {
+                                    artwork.fetch(accountId, url.maxBy { it.substringAfter("X-Amz-Date=", "") })
                                 }
                             }
                     }
 
                     launch {
-                        songDao.observeSongsToRemove()
+                        combine(
+                            settingsRepository.downloadQuality,
+                            songDao.observeSelectedForDownload(),
+                            songDao.observeDownloadedFiles()
+                        ) { quality, selected, downloaded -> Triple(quality, selected, downloaded) }
                             .distinctUntilChanged()
-                            .collect {
-                                withDownloadAccount(accountId) {
-                                    removeDownloads(songDao.observeSongsToRemove().first())
-                                }
-                            }
+                            .collect { withDownloadAccount(accountId) { reconcileDownloads() } }
                     }
                 }
             }
@@ -145,6 +129,7 @@ class DownloadRepository @Inject constructor(
     }
 
     suspend fun setSongDownloaded(id: Uuid, isDownloaded: Boolean) = withDownloadAccount {
+        if (id in activeSongIds()) return@withDownloadAccount
         val choice = if (isDownloaded) {
             DownloadChoice.ALWAYS
         } else {
@@ -156,6 +141,8 @@ class DownloadRepository @Inject constructor(
     }
 
     suspend fun setReleaseDownloaded(id: Uuid, isDownloaded: Boolean) = withDownloadAccount {
+        val ids = songDao.songIdsForRelease(id).toSet()
+        if (activeSongIds().any { it in ids }) return@withDownloadAccount
         database.withWriteTransaction {
             if (isDownloaded) {
                 releaseDao.selectDownload(id, Clock.System.now())
@@ -165,10 +152,12 @@ class DownloadRepository @Inject constructor(
             }
         }
 
-        if (isDownloaded) retryDownloads(songDao.songIdsForRelease(id).toSet())
+        if (isDownloaded) retryDownloads(ids)
     }
 
     suspend fun setPlaylistDownloaded(id: Uuid, isDownloaded: Boolean) = withDownloadAccount {
+        val ids = playlistDao.songIds(id).toSet()
+        if (activeSongIds().any { it in ids }) return@withDownloadAccount
         database.withWriteTransaction {
             if (isDownloaded) {
                 playlistDao.selectDownload(id, Clock.System.now())
@@ -178,15 +167,13 @@ class DownloadRepository @Inject constructor(
             }
         }
 
-        if (isDownloaded) retryDownloads(songDao.songIdsForPlaylist(id).toSet())
+        if (isDownloaded) retryDownloads(ids)
     }
 
     private suspend fun retryDownloads(ids: Set<Uuid>) {
         // The Room result can stay identical when the user retries a failed selection.
         failedSongs.removeAll(ids)
-        val quality = settingsRepository.downloadQuality.first()
-        val missing = songDao.observeSongsToDownload(quality).first().filter { it.id in ids }
-        addDownloads(missing, quality)
+        reconcileDownloads()
     }
 
     suspend fun removeSongs(ids: Set<Uuid>): Unit = withContext(Dispatchers.Main.immediate) {
@@ -253,78 +240,78 @@ class DownloadRepository @Inject constructor(
         }
     }
 
-    private suspend fun addDownloads(songs: List<SongFile>, quality: AudioQuality) {
-        val running = pendingAdds + downloadManager.currentDownloads
-            .filter { it.state != Download.STATE_REMOVING }
-            .map { it.request.id }
-        val missing = songs.filter { song ->
-            song.id !in failedSongs && downloadId(song.id, quality) !in running
+    private suspend fun reconcileDownloads() {
+        val quality = settingsRepository.downloadQuality.first()
+        val (selected, downloaded) = database.withWriteTransaction {
+            songDao.observeSelectedForDownload().first().toSet() to songDao.observeDownloadedFiles().first()
         }
-
-        if (missing.isEmpty()) {
-            return
-        }
-
-        database.withWriteTransaction {
-            for (song in missing) {
-                if (song.fileQuality == null) {
-                    songDao.setFileStarted(song.id, quality)
-                }
+        val obsolete = downloaded.filterKeys { it !in selected }
+        if (obsolete.isNotEmpty()) {
+            for ((id, fileQuality) in obsolete) {
+                downloadManager.removeDownload(downloadId(id, fileQuality))
+            }
+            database.withWriteTransaction {
+                obsolete.keys.chunked(500).forEach { songDao.clearFiles(it) }
             }
         }
 
-        for (song in missing) {
-            val id = downloadId(song.id, quality)
-            val request = DownloadRequest.Builder(id, audioUrl(song.id, quality).toUri())
+        val active = activeSongIds()
+        val missing = selected.filter { it !in active && it !in failedSongs && downloaded[it] != quality }
+        addDownloads(missing, quality)
+    }
+
+    private suspend fun addDownloads(ids: List<Uuid>, quality: AudioQuality) {
+        if (ids.isEmpty()) return
+
+        val index = downloadManager.downloadIndex
+        val completed = withContext(Dispatchers.IO) {
+            try {
+                ids.mapNotNull { songId ->
+                    index.getDownload(downloadId(songId, quality))
+                        ?.takeIf { it.state == Download.STATE_COMPLETED }
+                        ?.let { songId to it.updateTimeMs }
+                }
+            } catch (exception: IOException) {
+                Log.w(TAG, "Could not read the download index", exception)
+                emptyList()
+            }
+        }.toMap()
+        for ((songId, completedAtMs) in completed) {
+            onCompleted(songId, quality, completedAtMs)
+        }
+
+        val missing = ids.filter { it !in completed }
+        for (songId in missing) {
+            val id = downloadId(songId, quality)
+            val request = DownloadRequest.Builder(id, audioUrl(songId, quality).toUri())
                 .setCustomCacheKey(id)
                 .build()
-
             pendingAdds.add(id)
-            // Queue adds and removals on the same manager before the account can change.
             downloadManager.addDownload(request)
         }
-        startDownloadService()
+        if (missing.isNotEmpty()) startDownloadService()
     }
 
-    private suspend fun removeDownloads(songs: List<SongFile>) {
-        if (songs.isEmpty()) {
-            return
-        }
-
-        val ids = songs.map { it.id }.toSet()
-
-        val storedIds = songs.mapNotNull { song -> song.fileQuality?.let { downloadId(song.id, it) } }
-        val activeIds = pendingAdds + downloadManager.currentDownloads.map { it.request.id }
-        val matchingIds = activeIds.filter { it.downloadSongId() in ids }
-        (storedIds.toSet() + matchingIds).forEach(downloadManager::removeDownload)
-
-        database.withWriteTransaction {
-            for (id in ids) {
-                songDao.clearFile(id)
-            }
-        }
-    }
-
-    private suspend fun onCompleted(songId: Uuid, quality: AudioQuality) {
-        val oldQuality = songDao.fileQuality(songId)
-        if (oldQuality == null || !songDao.isWanted(songId)) {
+    private suspend fun onCompleted(songId: Uuid, quality: AudioQuality, completedAtMs: Long) {
+        if (songDao.observeSelectedForDownload(songId).first().isEmpty()) {
             downloadManager.removeDownload(downloadId(songId, quality))
             return
         }
 
-        songDao.setFileDownloaded(songId, quality, Clock.System.now())
-
-        if (oldQuality != quality) {
+        val oldQuality = songDao.fileQuality(songId)
+        if (oldQuality == quality) return
+        songDao.setFileDownloaded(songId, quality, Instant.fromEpochMilliseconds(completedAtMs))
+        if (oldQuality != null) {
             downloadManager.removeDownload(downloadId(songId, oldQuality))
         }
     }
 
-    private suspend fun onFailed(songId: Uuid, quality: AudioQuality) {
+    private fun onFailed(songId: Uuid, quality: AudioQuality) {
         failedSongs += songId
-
         downloadManager.removeDownload(downloadId(songId, quality))
-        songDao.clearUnfinishedFile(songId, quality)
     }
+
+    private fun activeSongIds(): Set<Uuid> = currentProgress().keys
 
     private fun startDownloadService() {
         try {
@@ -336,6 +323,9 @@ class DownloadRepository @Inject constructor(
 
     private fun currentProgress(): Map<Uuid, Float> {
         val progress = mutableMapOf<Uuid, Float>()
+        for (id in pendingAdds) {
+            id.downloadSongId()?.let { progress[it] = 0f }
+        }
 
         for (download in downloadManager.currentDownloads) {
             val songId = download.songId()
@@ -368,19 +358,29 @@ class DownloadRepository @Inject constructor(
             download: Download,
             finalException: Exception?
         ) {
-            pendingAdds.remove(download.request.id)
-            if (download.state != Download.STATE_COMPLETED && download.state != Download.STATE_FAILED) return
-            val songId = download.songId() ?: return
-            val quality = download.quality() ?: return
+            val requestId = download.request.id
+            val songId = download.songId()
+            val quality = download.quality()
+            val terminal = download.state == Download.STATE_COMPLETED || download.state == Download.STATE_FAILED
+            if (!terminal || songId == null || quality == null) {
+                pendingAdds.remove(requestId)
+                return
+            }
             val generation = accountGeneration
+            // Keep the request active until Room reflects the terminal event.
+            pendingAdds.add(requestId)
 
             scope.launch {
                 session.accountMutex.withLock {
                     if (generation != accountGeneration) return@withLock
-                    if (download.state == Download.STATE_COMPLETED) {
-                        onCompleted(songId, quality)
-                    } else {
-                        onFailed(songId, quality)
+                    try {
+                        if (download.state == Download.STATE_COMPLETED) {
+                            onCompleted(songId, quality, download.updateTimeMs)
+                        } else {
+                            onFailed(songId, quality)
+                        }
+                    } finally {
+                        pendingAdds.remove(requestId)
                     }
                 }
             }

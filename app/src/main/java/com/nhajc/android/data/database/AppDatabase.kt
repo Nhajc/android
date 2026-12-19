@@ -6,6 +6,7 @@ import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import com.nhajc.android.data.database.model.ArtistEntity
+import com.nhajc.android.data.database.model.MusicMapEventEntity
 import com.nhajc.android.data.database.model.PlaylistEntity
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.QueueItemEntity
@@ -14,7 +15,6 @@ import com.nhajc.android.data.database.model.ReleaseEntity
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongEntity
 import com.nhajc.android.data.database.model.UserEntity
-import com.nhajc.android.data.database.model.WantedSongView
 
 @Database(
     entities = [
@@ -27,10 +27,9 @@ import com.nhajc.android.data.database.model.WantedSongView
         PlaylistEntity::class,
         PlaylistSongCrossRef::class,
         QueueItemEntity::class,
-        MusicMapEventRow::class
+        MusicMapEventEntity::class
     ],
-    views = [WantedSongView::class],
-    version = 4
+    version = 5
 )
 @ColumnTypeConverters(Converters::class)
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
@@ -48,6 +47,4 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
 
     abstract fun queueDao(): QueueDao
-
-    abstract fun libraryDao(): LibraryDao
 }

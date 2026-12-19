@@ -1,25 +1,23 @@
 package com.nhajc.android.data.database
 
 import androidx.room3.Dao
-import androidx.room3.Entity
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
-
-@Entity(tableName = "MusicMapOutbox", primaryKeys = ["id"])
-data class MusicMapEventRow(val id: String, val owner: String, val payload: String, val createdAt: Long)
+import com.nhajc.android.data.database.model.MusicMapEventEntity
+import kotlin.uuid.Uuid
 
 @Dao
 interface MusicMapDao {
-    @Query("SELECT * FROM MusicMapOutbox WHERE owner=:owner ORDER BY createdAt,id LIMIT 50")
-    suspend fun pending(owner: String): List<MusicMapEventRow>
+    @Query("SELECT * FROM MusicMapOutbox WHERE ownerId = :ownerId ORDER BY createdAt, id LIMIT 50")
+    suspend fun pending(ownerId: Uuid): List<MusicMapEventEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun enqueue(row: MusicMapEventRow)
+    suspend fun enqueue(event: MusicMapEventEntity)
 
-    @Query("DELETE FROM MusicMapOutbox WHERE id IN (:ids) AND owner=:owner")
-    suspend fun acknowledge(owner: String, ids: List<String>)
+    @Query("DELETE FROM MusicMapOutbox WHERE id IN (:ids) AND ownerId = :ownerId")
+    suspend fun acknowledge(ownerId: Uuid, ids: List<Uuid>)
 
-    @Query("DELETE FROM MusicMapOutbox WHERE owner=:owner")
-    suspend fun clearEvents(owner: String)
+    @Query("DELETE FROM MusicMapOutbox WHERE ownerId = :ownerId")
+    suspend fun clearEvents(ownerId: Uuid)
 }

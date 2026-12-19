@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
@@ -204,6 +205,7 @@ internal fun PlaylistScreen(
                             isOwned = uiState.isOwned,
                             canDownload = uiState.canDownload,
                             canRemoveDownload = uiState.canRemoveDownload,
+                            downloadActionsEnabled = !uiState.isDownloading,
                             onDownloadClick = onDownloadClick,
                             onRemoveDownloadClick = onRemoveDownloadClick,
                             onEditClick = onEditClick,
@@ -420,6 +422,7 @@ private fun PlaylistMenuButton(
     isOwned: Boolean,
     canDownload: Boolean,
     canRemoveDownload: Boolean,
+    downloadActionsEnabled: Boolean,
     onDownloadClick: () -> Unit,
     onRemoveDownloadClick: () -> Unit,
     onEditClick: () -> Unit,
@@ -439,6 +442,7 @@ private fun PlaylistMenuButton(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.playlist_save_copy)) },
+                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                 onClick = {
                     expanded = false
                     onCopy()
@@ -448,6 +452,7 @@ private fun PlaylistMenuButton(
             if (canDownload) {
                 DownloadMenuItem(
                     isRemove = false,
+                    enabled = downloadActionsEnabled,
                     onClick = {
                         expanded = false
                         onDownloadClick()
@@ -458,6 +463,7 @@ private fun PlaylistMenuButton(
             if (canRemoveDownload) {
                 DownloadMenuItem(
                     isRemove = true,
+                    enabled = downloadActionsEnabled,
                     onClick = {
                         expanded = false
                         onRemoveDownloadClick()

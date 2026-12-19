@@ -1,5 +1,6 @@
 package com.nhajc.android.data.database
 
+import androidx.paging.PagingSource
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
@@ -10,11 +11,11 @@ import com.nhajc.android.data.database.model.ReleaseEntity
 import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.ReleaseWithArtists
 import com.nhajc.android.data.database.model.SongWithArtists
+import com.nhajc.android.data.database.model.SyncRow
+import com.nhajc.android.data.model.LibrarySort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
-
-data class ReleaseTrack(val id: Uuid, val releaseId: Uuid)
 
 @Dao
 interface ReleaseDao {
@@ -32,14 +33,6 @@ interface ReleaseDao {
     @Query("DELETE FROM ReleaseArtists WHERE artistId = :artistId AND releaseId NOT IN (:ids)")
     suspend fun removeStaleDiscographyCredits(artistId: Uuid, ids: List<Uuid>)
 
-    @Query(
-        """
-        SELECT s.id, s.releaseId FROM Songs s JOIN Releases r ON r.id = s.releaseId
-        WHERE r.savedAt IS NOT NULL ORDER BY s.releaseId, s.trackNumber, s.id
-        """
-    )
-    suspend fun savedTracks(): List<ReleaseTrack>
-
     @Query("DELETE FROM Releases WHERE id = :id")
     suspend fun delete(id: Uuid)
 
@@ -54,10 +47,7 @@ interface ReleaseDao {
     @Upsert(entity = ReleaseEntity::class)
     suspend fun upsertFromServer(releases: List<ReleaseInfo>)
 
-    @Query("UPDATE Releases SET savedAt = NULL, lastActivityAt = NULL")
-    suspend fun clearLastActivityAt()
-
-    @Query("UPDATE Releases SET savedAt = NULL, lastActivityAt = NULL WHERE id = :id")
+    @Query("UPDATE Releases SET savedAt = NULL, lastActivityAt = NULL, downloadedAt = NULL WHERE id = :id")
     suspend fun clearMembership(id: Uuid)
 
     @Query(
@@ -87,4 +77,67 @@ interface ReleaseDao {
         deleteArtists(releaseId)
         insertArtists(artists)
     }
+
+    @Query(
+        "SELECT DISTINCT coverUrl FROM Releases WHERE coverUrl IS NOT NULL AND downloadedAt IS NOT NULL"
+    )
+    fun observeOfflineCoverUrls(): Flow<List<String>>
+
+    @Query(
+        """
+        SELECT id, updatedAt, savedAt, coverUrl AS artworkUrl
+        FROM Releases
+        WHERE savedAt IS NOT NULL
+        ORDER BY id
+        """
+    )
+    suspend fun releasesForSync(): List<SyncRow>
+
+    @Transaction
+    @Query(
+        "SELECT * FROM Releases WHERE savedAt IS NOT NULL ORDER BY lastActivityAt DESC, searchTitle, id LIMIT :limit"
+    )
+    fun homeReleases(limit: Int): Flow<List<ReleaseWithArtists>>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM Releases
+        WHERE savedAt IS NOT NULL
+          AND (:query IS NULL OR instr(searchTitle, :query) > 0)
+          AND (:sort != 'DOWNLOADED' OR downloadedAt IS NOT NULL)
+        ORDER BY
+          CASE WHEN :sort = 'RECENT' THEN lastActivityAt END DESC,
+          CASE WHEN :sort = 'DOWNLOADED' THEN downloadedAt END DESC,
+          CASE WHEN :sort = 'ARTIST' THEN (SELECT a.searchName FROM ReleaseArtists ra JOIN Artists a ON a.id = ra.artistId WHERE ra.releaseId = Releases.id AND ra.position = 0) END,
+          searchTitle,
+          id
+        """
+    )
+    fun releases(query: String?, sort: LibrarySort): PagingSource<Int, ReleaseWithArtists>
+
+    @Query(
+        """
+        DELETE FROM Releases
+        WHERE savedAt IS NULL
+          AND downloadedAt IS NULL
+          AND id NOT IN (SELECT releaseId FROM Songs)
+          AND id NOT IN (
+              SELECT ra.releaseId FROM ReleaseArtists ra JOIN Artists a ON a.id = ra.artistId
+              WHERE a.followedAt IS NOT NULL
+          )
+        """
+    )
+    suspend fun deleteUnusedReleases()
+
+    @Query(
+        """
+        UPDATE Releases
+        SET lastActivityAt = :time
+        WHERE id = :id
+        AND savedAt IS NOT NULL
+        AND lastActivityAt < :time
+        """
+    )
+    suspend fun playRelease(id: Uuid, time: Instant)
 }

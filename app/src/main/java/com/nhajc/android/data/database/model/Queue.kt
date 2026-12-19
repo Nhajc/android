@@ -8,7 +8,7 @@ import com.nhajc.android.data.model.PlaySourceType
 import kotlin.uuid.Uuid
 
 @Entity(
-    tableName = "QueueItems",
+    tableName = "QueueSongs",
     foreignKeys = [
         ForeignKey(
             entity = SongEntity::class,

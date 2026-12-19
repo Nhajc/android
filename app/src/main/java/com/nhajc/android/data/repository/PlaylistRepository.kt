@@ -94,10 +94,7 @@ class PlaylistRepository @Inject constructor(
             playlistDao.markSaved(id, Clock.System.now())
         } else {
             call { libraryApi.removePlaylist(id) }
-            database.withWriteTransaction {
-                playlistDao.clearMembership(id)
-                playlistDao.setDownloadedAt(id, null)
-            }
+            playlistDao.clearMembership(id)
         }
     }
 
@@ -149,7 +146,7 @@ class PlaylistRepository @Inject constructor(
 
     suspend fun saveCopy(id: Uuid): Uuid = session.withAccount { accountId ->
         val original = playlist(id).first() ?: throw AppException(AppError.NOT_FOUND)
-        val request = PlaylistRequest(original.title.take(245) + " (copy)", true, songs(id).first().map { it.id })
+        val request = PlaylistRequest(original.title.take(245) + " (copy)", true, playlistDao.songIds(id))
         val cover = artwork.cachedCover(accountId, original.coverUrl)
         val file = cover?.asPart()
         val (response, songIds) = call(conflict = AppError.PLAYLIST_LIMIT) {

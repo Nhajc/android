@@ -1,7 +1,6 @@
 package com.nhajc.android.data.repository
 
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.database.LibraryRow
 import com.nhajc.android.data.database.model.ArtistEntity
 import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
@@ -9,6 +8,7 @@ import com.nhajc.android.data.database.model.ReleaseArtistCrossRef
 import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
+import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
 import com.nhajc.android.data.network.model.ReleaseSummaryResponse
 import com.nhajc.android.data.network.model.SyncRequest
@@ -22,10 +22,10 @@ import kotlin.uuid.Uuid
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal suspend fun AppDatabase.librarySnapshot() = LibrarySnapshot(
-    libraryDao().releasesForSync(),
-    libraryDao().playlistsForSync(),
-    libraryDao().artistsForSync(),
-    libraryDao().songsForSync()
+    releaseDao().releasesForSync(),
+    playlistDao().playlistsForSync(),
+    artistDao().artistsForSync(),
+    songDao().songsForSync()
 )
 
 internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
@@ -73,13 +73,9 @@ internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
         releaseDao.removeStaleDiscographyCredits(artist.id, artist.releases.map { it.id })
     }
 
-    for (id in data.unsavedReleaseIds) {
-        releaseDao.clearMembership(id)
-        releaseDao.setDownloadedAt(id, null)
-    }
+    for (id in data.unsavedReleaseIds) releaseDao.clearMembership(id)
     for (id in data.unsavedPlaylistIds) {
         playlistDao.clearMembership(id)
-        playlistDao.setDownloadedAt(id, null)
         playlistDao.setRemoteRemoved(id, false)
     }
     for (id in data.unfollowedArtistIds) artistDao.clearMembership(id)
@@ -97,8 +93,12 @@ internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
         removed.addAll(songDao.songIdsForRelease(id))
         releaseDao.delete(id)
     }
-    for (id in removed) songDao.delete(id)
-    libraryDao().deleteUnused()
+    removed.chunked(500).forEach { songDao.deleteByIds(it) }
+    playlistDao.deleteUnusedPlaylists()
+    songDao.deleteUnusedSongs()
+    releaseDao.deleteUnusedReleases()
+    artistDao.deleteUnusedArtists()
+    userDao().deleteUnusedUsers()
     return removed
 }
 
@@ -173,15 +173,15 @@ internal fun recent(joined: Instant?, observed: Instant?, previousJoin: Instant?
 }
 
 internal data class LibrarySnapshot(
-    val releases: List<LibraryRow>,
-    val playlists: List<LibraryRow>,
-    val artists: List<LibraryRow>,
-    val songs: List<LibraryRow>
+    val releases: List<SyncRow>,
+    val playlists: List<SyncRow>,
+    val artists: List<SyncRow>,
+    val songs: List<SyncRow>
 ) {
     fun request(now: Instant = Clock.System.now()): SyncRequest {
         val expired = mutableMapOf<String, Boolean>()
 
-        fun versions(rows: List<LibraryRow>): Map<Uuid, Instant?> = rows.associate { row ->
+        fun versions(rows: List<SyncRow>): Map<Uuid, Instant?> = rows.associate { row ->
             val needsArtwork =
                 row.artworkUrl?.let { url -> expired.getOrPut(url) { artworkExpired(url, now) } } ?: false
             row.id to row.updatedAt.takeUnless { needsArtwork }
@@ -190,8 +190,8 @@ internal data class LibrarySnapshot(
             versions(releases),
             versions(playlists),
             versions(artists),
-            versions(songs.filter { it.membership != null }),
-            versions(songs.filter { it.membership == null })
+            versions(songs.filter { it.savedAt != null }),
+            versions(songs.filter { it.savedAt == null })
         )
     }
 }

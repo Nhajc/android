@@ -6,7 +6,9 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.ArtistDao
 import com.nhajc.android.data.database.LibraryMigration
+import com.nhajc.android.data.database.LibraryQueryMigration
 import com.nhajc.android.data.database.MusicMapCleanupMigration
+import com.nhajc.android.data.database.MusicMapDao
 import com.nhajc.android.data.database.MusicMapMigration
 import com.nhajc.android.data.datastore.MusicMapDataStore
 import com.nhajc.android.data.datastore.SessionDataStore
@@ -45,10 +47,19 @@ object AppModule {
     fun database(@ApplicationContext context: Context, musicMapStore: MusicMapDataStore): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "nhajc.db")
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(LibraryMigration, MusicMapMigration, MusicMapCleanupMigration(musicMapStore))
+            .addMigrations(
+                LibraryMigration,
+                MusicMapMigration,
+                MusicMapCleanupMigration(musicMapStore),
+                LibraryQueryMigration
+            )
             .build()
 
     @Provides
     @Singleton
     fun artistDao(database: AppDatabase): ArtistDao = database.artistDao()
+
+    @Provides
+    @Singleton
+    fun musicMapDao(database: AppDatabase): MusicMapDao = database.musicMapDao()
 }
