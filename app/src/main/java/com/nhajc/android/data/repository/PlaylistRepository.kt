@@ -8,7 +8,6 @@ import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.asModel
-import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.ArtistSummary
@@ -42,7 +41,7 @@ class PlaylistRepository @Inject constructor(
     private val libraryApi: LibraryApi,
     private val libraryRepository: LibraryRepository,
     private val database: AppDatabase,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     @ApplicationContext private val context: Context,
     private val artwork: OfflineArtwork
 ) {
@@ -258,7 +257,7 @@ class PlaylistRepository @Inject constructor(
     )
 }
 
-internal suspend fun createPlaylistCopy(
+private suspend fun createPlaylistCopy(
     request: PlaylistRequest,
     removeUnavailableSongs: suspend (Set<Uuid>) -> Unit,
     create: suspend (PlaylistRequest) -> PlaylistSummaryResponse
@@ -299,7 +298,7 @@ private fun HttpException.missingSongIds(): Set<Uuid> {
     }
 }
 
-internal fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
+fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
     id,
     title,
     searchText(title),
@@ -311,7 +310,7 @@ internal fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
     savedAt
 )
 
-internal fun PlaylistResponse.asInfo() = PlaylistInfo(
+fun PlaylistResponse.asInfo() = PlaylistInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),

@@ -21,14 +21,14 @@ import kotlin.time.toKotlinInstant
 import kotlin.uuid.Uuid
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-internal suspend fun AppDatabase.librarySnapshot() = LibrarySnapshot(
+suspend fun AppDatabase.librarySnapshot() = LibrarySnapshot(
     releaseDao().releasesForSync(),
     playlistDao().playlistsForSync(),
     artistDao().artistsForSync(),
     songDao().songsForSync()
 )
 
-internal suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
+suspend fun AppDatabase.applySync(data: SyncResponse): Set<Uuid> {
     val releaseDao = releaseDao()
     val playlistDao = playlistDao()
     val artistDao = artistDao()
@@ -106,7 +106,7 @@ private suspend fun AppDatabase.replaceSongCredits(id: Uuid, artists: List<Artis
     songDao().replaceArtists(id, artists.mapIndexed { index, artist -> SongArtistCrossRef(id, artist.id, index) })
 }
 
-internal suspend fun AppDatabase.storeArtists(cards: List<ArtistEntity>, details: List<ArtistEntity> = emptyList()) {
+suspend fun AppDatabase.storeArtists(cards: List<ArtistEntity>, details: List<ArtistEntity> = emptyList()) {
     val values = (cards + details).associateBy { it.id }
     val full = details.mapTo(HashSet()) { it.id }
     val dao = artistDao()
@@ -122,7 +122,7 @@ internal suspend fun AppDatabase.storeArtists(cards: List<ArtistEntity>, details
     )
 }
 
-internal suspend fun AppDatabase.storeReleases(cards: List<ReleaseInfo>, details: List<ReleaseInfo> = emptyList()) {
+suspend fun AppDatabase.storeReleases(cards: List<ReleaseInfo>, details: List<ReleaseInfo> = emptyList()) {
     val values = (cards + details).associateBy { it.id }
     val full = details.mapTo(HashSet()) { it.id }
     val dao = releaseDao()
@@ -138,7 +138,7 @@ internal suspend fun AppDatabase.storeReleases(cards: List<ReleaseInfo>, details
     )
 }
 
-internal suspend fun AppDatabase.storePlaylists(values: List<PlaylistInfo>) {
+suspend fun AppDatabase.storePlaylists(values: List<PlaylistInfo>) {
     val dao = playlistDao()
     val existing = values.map { it.id }.chunked(500).flatMap { dao.existing(it) }.associate { it.info.id to it.info }
     dao.upsertFromServer(
@@ -149,7 +149,7 @@ internal suspend fun AppDatabase.storePlaylists(values: List<PlaylistInfo>) {
     )
 }
 
-internal suspend fun AppDatabase.storeSongs(values: List<SongInfo>) {
+suspend fun AppDatabase.storeSongs(values: List<SongInfo>) {
     val dao = songDao()
     val existing = values.map { it.id }.chunked(500).flatMap { dao.existing(it) }.associate { it.info.id to it.info }
     dao.upsertFromServer(
@@ -162,7 +162,7 @@ internal suspend fun AppDatabase.storeSongs(values: List<SongInfo>) {
     )
 }
 
-internal fun recent(joined: Instant?, observed: Instant?, previousJoin: Instant?, previous: Instant?): Instant? {
+private fun recent(joined: Instant?, observed: Instant?, previousJoin: Instant?, previous: Instant?): Instant? {
     if (joined == null) return null
     val server = maxOf(joined, observed ?: joined)
     return if (previousJoin != null && previous != null && previous > previousJoin) {
@@ -172,7 +172,7 @@ internal fun recent(joined: Instant?, observed: Instant?, previousJoin: Instant?
     }
 }
 
-internal data class LibrarySnapshot(
+data class LibrarySnapshot(
     val releases: List<SyncRow>,
     val playlists: List<SyncRow>,
     val artists: List<SyncRow>,
@@ -208,10 +208,10 @@ private fun artworkExpired(url: String?, now: Instant): Boolean {
     }.getOrDefault(false)
 }
 
-internal fun ReleaseSummaryResponse.asInfo() = ReleaseInfo(
+fun ReleaseSummaryResponse.asInfo() = ReleaseInfo(
     id, title, searchText(title), releaseType, releaseDate, coverUrl, lastActivityAt, updatedAt, savedAt, songCount
 )
 
-internal fun ReleaseSummaryResponse.credits() = artists.mapIndexed { position, artist ->
+fun ReleaseSummaryResponse.credits() = artists.mapIndexed { position, artist ->
     ReleaseArtistCrossRef(id, artist.id, position)
 }

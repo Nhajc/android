@@ -74,7 +74,7 @@ fun LoginScreen(onRegister: () -> Unit, viewModel: LoginViewModel = hiltViewMode
 }
 
 @Composable
-internal fun LoginScreen(
+private fun LoginScreen(
     uiState: LoginUiState,
     onUsernameOrEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,

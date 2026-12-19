@@ -8,7 +8,6 @@ import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.asModel
-import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.Release
@@ -33,7 +32,7 @@ import kotlinx.coroutines.withContext
 class ReleaseRepository @Inject constructor(
     private val catalog: CatalogApi,
     private val libraryApi: LibraryApi,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     private val database: AppDatabase,
     private val downloads: DownloadRepository,
     private val playback: Provider<PlaybackController>
@@ -117,7 +116,7 @@ class ReleaseRepository @Inject constructor(
     )
 }
 
-internal fun ReleaseResponse.asInfo() = ReleaseInfo(
+fun ReleaseResponse.asInfo() = ReleaseInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),
@@ -130,7 +129,7 @@ internal fun ReleaseResponse.asInfo() = ReleaseInfo(
     songCount = songCount
 )
 
-internal fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
+fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
     id = id,
     releaseId = release.id,
     releaseTitle = release.title,

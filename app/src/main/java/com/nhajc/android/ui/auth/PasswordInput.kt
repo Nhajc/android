@@ -58,7 +58,7 @@ import com.nhajc.android.data.model.AppError
 import com.nhajc.android.ui.theme.NhajcTheme
 
 @Composable
-internal fun PasswordInput(
+fun PasswordInput(
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,

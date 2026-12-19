@@ -28,7 +28,7 @@ import coil3.request.ImageRequest
 import com.nhajc.android.data.repository.OfflineArtwork
 import java.io.File
 
-internal val LocalOfflineArtwork = staticCompositionLocalOf<OfflineArtwork?> { null }
+val LocalOfflineArtwork = staticCompositionLocalOf<OfflineArtwork?> { null }
 
 @Composable
 fun CoverImage(

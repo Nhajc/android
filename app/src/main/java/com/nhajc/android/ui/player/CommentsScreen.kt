@@ -37,7 +37,7 @@ import com.nhajc.android.ui.common.CoverImage
 import com.nhajc.android.ui.common.message
 
 @Composable
-internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltViewModel()) {
+fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     DisposableEffect(player) {
         viewModel.bindSong(player.currentMediaItem?.mediaId)

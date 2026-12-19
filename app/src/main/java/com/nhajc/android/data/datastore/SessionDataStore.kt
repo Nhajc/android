@@ -1,15 +1,12 @@
 package com.nhajc.android.data.datastore
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.SessionTokens
 import com.nhajc.android.data.model.User
 import com.nhajc.android.data.model.UserRole
 import java.io.IOException
@@ -19,125 +16,89 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-
-val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "session")
-
-data class AuthTokens(
-    val accessToken: String,
-    val refreshToken: String,
-    val sessionId: String = Uuid.random().toString()
-) {
-    override fun toString(): String = "AuthTokens(redacted)"
-}
 
 class SessionDataStore(private val dataStore: DataStore<Preferences>) {
-    internal val accountMutex = Mutex()
     private val accessTokenKey = stringPreferencesKey("access_token")
     private val refreshTokenKey = stringPreferencesKey("refresh_token")
-    private val sessionIdKey = stringPreferencesKey("auth_session_id")
+    private val authSessionIdKey = stringPreferencesKey("auth_session_id")
     private val userIdKey = stringPreferencesKey("user_id")
     private val usernameKey = stringPreferencesKey("username")
     private val emailKey = stringPreferencesKey("email")
     private val roleKey = stringPreferencesKey("role")
     private val avatarUrlKey = stringPreferencesKey("avatar_url")
 
-    private val preferences: Flow<Preferences> = dataStore.data.catch { exception ->
-        if (exception is IOException) {
-            emit(emptyPreferences())
-        } else {
-            throw exception
-        }
+    private val preferences = dataStore.data.catch {
+        if (it !is IOException) throw it
+        emit(emptyPreferences())
     }
-
-    val tokens: Flow<AuthTokens?> = preferences.map { it.readTokens() }
-
-    internal val activeAccountId: Flow<Uuid?> = preferences.map { values ->
-        if (values[accessTokenKey] == null || values[refreshTokenKey] == null) {
-            null
-        } else {
-            values[userIdKey]?.let(Uuid::parse)
-        }
-    }.distinctUntilChanged()
 
     val user: Flow<User?> = preferences.map { values ->
-        val id = values[userIdKey]
-        val username = values[usernameKey]
-        val email = values[emailKey]
+        val id = values.activeUserId() ?: return@map null
+        val role = UserRole.entries.find { it.name == values[roleKey] } ?: UserRole.USER
+        User(id, checkNotNull(values[usernameKey]), checkNotNull(values[emailKey]), role, values[avatarUrlKey])
+    }.distinctUntilChanged()
 
-        if (id == null || username == null || email == null) {
-            null
-        } else {
-            User(
-                id = Uuid.parse(id),
-                username = username,
-                email = email,
-                role = UserRole.entries.firstOrNull { it.name == values[roleKey] } ?: UserRole.USER,
-                avatarUrl = values[avatarUrlKey]
-            )
-        }
+    val tokens: Flow<SessionTokens?> = preferences.map { it.readTokens() }.distinctUntilChanged()
+
+    suspend fun getUserId(): Uuid? {
+        val id = dataStore.data.first()[userIdKey] ?: return null
+        return Uuid.parseOrNull(id) ?: throw IOException("Invalid offline owner ID")
     }
 
-    internal suspend fun <T> withAccount(block: suspend (Uuid) -> T): T = accountMutex.withLock {
-        val actor = user.first()?.id
-        if (actor == null || tokens.first() == null) throw AppException(AppError.SESSION_ENDED)
-        block(actor)
-    }
-
-    suspend fun save(tokens: AuthTokens, user: User) {
+    suspend fun saveSession(user: User, tokens: SessionTokens) {
         dataStore.edit { values ->
             values.putTokens(tokens)
             values.putUser(user)
         }
     }
 
-    internal suspend fun replaceTokens(expected: AuthTokens, replacement: AuthTokens): Boolean {
-        var replaced = false
+    suspend fun updateUser(user: User) {
+        dataStore.edit { values ->
+            if (values.activeUserId() == user.id) values.putUser(user)
+        }
+    }
+
+    suspend fun updateTokens(expected: SessionTokens, replacement: SessionTokens): Boolean {
+        require(expected.sessionId == replacement.sessionId)
+        var updated = false
         dataStore.edit { values ->
             if (values.readTokens() == expected) {
                 values.putTokens(replacement)
-                replaced = true
+                updated = true
             }
         }
-        return replaced
+        return updated
     }
 
-    internal suspend fun clearTokensIfUnchanged(expected: AuthTokens) {
+    suspend fun clearSession(expected: SessionTokens? = null): Boolean {
+        var cleared = false
         dataStore.edit { values ->
-            if (values.readTokens() == expected) values.removeTokens()
+            if (expected == null || values.readTokens() == expected) {
+                val owner = values[userIdKey]
+                values.clear()
+                if (owner != null) values[userIdKey] = owner
+                cleared = true
+            }
         }
+        return cleared
     }
 
-    suspend fun saveUser(user: User) {
-        dataStore.edit { values ->
-            values.putUser(user)
-        }
+    private fun Preferences.activeUserId(): Uuid? {
+        if (this[accessTokenKey].isNullOrBlank() || this[refreshTokenKey].isNullOrBlank()) return null
+        if (this[usernameKey] == null || this[emailKey] == null) return null
+        return this[userIdKey]?.let(Uuid::parseOrNull)
     }
 
-    suspend fun clearTokens() {
-        dataStore.edit { values ->
-            values.removeTokens()
-        }
+    private fun Preferences.readTokens(): SessionTokens? {
+        if (activeUserId() == null) return null
+        val refresh = checkNotNull(this[refreshTokenKey])
+        return SessionTokens(checkNotNull(this[accessTokenKey]), refresh, this[authSessionIdKey] ?: refresh)
     }
 
-    private fun MutablePreferences.putTokens(tokens: AuthTokens) {
+    private fun MutablePreferences.putTokens(tokens: SessionTokens) {
         this[accessTokenKey] = tokens.accessToken
         this[refreshTokenKey] = tokens.refreshToken
-        this[sessionIdKey] = tokens.sessionId
-    }
-
-    private fun Preferences.readTokens(): AuthTokens? {
-        val access = this[accessTokenKey] ?: return null
-        val refresh = this[refreshTokenKey] ?: return null
-        // Existing installs have no session ID; this stable fallback survives token rotation.
-        return AuthTokens(access, refresh, this[sessionIdKey] ?: refresh)
-    }
-
-    private fun MutablePreferences.removeTokens() {
-        remove(accessTokenKey)
-        remove(refreshTokenKey)
-        remove(sessionIdKey)
+        this[authSessionIdKey] = tokens.sessionId
     }
 
     private fun MutablePreferences.putUser(user: User) {
@@ -146,10 +107,6 @@ class SessionDataStore(private val dataStore: DataStore<Preferences>) {
         this[emailKey] = user.email
         this[roleKey] = user.role.name
 
-        if (user.avatarUrl == null) {
-            remove(avatarUrlKey)
-        } else {
-            this[avatarUrlKey] = user.avatarUrl
-        }
+        if (user.avatarUrl == null) remove(avatarUrlKey) else this[avatarUrlKey] = user.avatarUrl
     }
 }

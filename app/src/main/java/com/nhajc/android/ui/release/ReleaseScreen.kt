@@ -90,7 +90,7 @@ fun ReleaseScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReleaseScreen(
+private fun ReleaseScreen(
     uiState: ReleaseUiState,
     onBack: () -> Unit,
     onOpenArtist: (Uuid) -> Unit,

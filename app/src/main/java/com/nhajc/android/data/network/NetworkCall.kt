@@ -7,7 +7,7 @@ import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 
 /** Each repository keeps its business error mapping; cancellation and domain exceptions pass through. */
-internal suspend fun <T> networkCall(
+suspend fun <T> networkCall(
     httpError: (HttpException) -> Exception = { error ->
         AppException(
             when (error.code()) {

@@ -52,7 +52,7 @@ fun RegisterScreen(onLogin: () -> Unit, viewModel: RegisterViewModel = hiltViewM
 }
 
 @Composable
-internal fun RegisterScreen(
+private fun RegisterScreen(
     uiState: RegisterUiState,
     onUsernameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,

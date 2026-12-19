@@ -24,12 +24,12 @@ import androidx.media3.ui.compose.state.rememberPlaylistState
 import com.nhajc.android.R
 import com.nhajc.android.ui.common.MediaListItem
 
-internal enum class PlayerTab { UP_NEXT, COMMENTS }
+enum class PlayerTab { UP_NEXT, COMMENTS }
 
 private const val SHEET_HEIGHT_FRACTION = 0.9f
 
 @Composable
-internal fun PlayerSheet(player: Player, selectedTab: PlayerTab, onTabSelect: (PlayerTab) -> Unit) {
+fun PlayerSheet(player: Player, selectedTab: PlayerTab, onTabSelect: (PlayerTab) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()

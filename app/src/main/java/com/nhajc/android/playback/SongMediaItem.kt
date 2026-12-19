@@ -45,9 +45,9 @@ fun audioUrl(songId: Uuid, quality: AudioQuality): String =
 
 fun downloadId(songId: Uuid, quality: AudioQuality): String = "$songId/${quality.name}"
 
-internal data class PlaybackEntry(val id: String, val actor: Uuid, val source: PlaySource?, val continuing: Boolean)
+data class PlaybackEntry(val id: String, val actor: Uuid, val source: PlaySource?, val continuing: Boolean)
 
-internal fun MediaItem.playbackEntry(): PlaybackEntry? {
+fun MediaItem.playbackEntry(): PlaybackEntry? {
     val extras = requestMetadata.extras ?: return null
     val entryId = extras.getString("entryId") ?: return null
     val actor = extras.getString("actor")?.let(Uuid::parseOrNull) ?: return null
@@ -59,7 +59,7 @@ internal fun MediaItem.playbackEntry(): PlaybackEntry? {
 }
 
 @OptIn(UnstableApi::class)
-internal fun List<MediaItem>.withPlaybackContext(
+fun List<MediaItem>.withPlaybackContext(
     actor: Uuid,
     source: PlaySource?,
     continuingIndex: Int? = null
