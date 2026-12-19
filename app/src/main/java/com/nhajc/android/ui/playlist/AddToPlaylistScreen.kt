@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddToPlaylistSheet(song: Song?, snackbarHostState: SnackbarHostState, onDismiss: () -> Unit) {
+fun AddToPlaylistScreen(song: Song?, snackbarHostState: SnackbarHostState, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     if (song == null) {

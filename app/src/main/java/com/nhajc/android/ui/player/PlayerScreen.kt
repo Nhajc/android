@@ -75,7 +75,7 @@ import com.nhajc.android.ui.common.DownloadIndicator
 import com.nhajc.android.ui.common.MediaListItem
 import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.library.message
-import com.nhajc.android.ui.playlist.AddToPlaylistSheet
+import com.nhajc.android.ui.playlist.AddToPlaylistScreen
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.launch
 
@@ -285,7 +285,7 @@ private fun PlayerScreen(
         }
     }
 
-    AddToPlaylistSheet(
+    AddToPlaylistScreen(
         song = addingSong,
         snackbarHostState = snackbarHostState,
         onDismiss = { addingSong = null }

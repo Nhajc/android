@@ -325,7 +325,7 @@ private fun PlaylistScreen(
         )
     }
 
-    AddToPlaylistSheet(
+    AddToPlaylistScreen(
         song = addingSong,
         snackbarHostState = snackbarHostState,
         onDismiss = { addingSong = null }

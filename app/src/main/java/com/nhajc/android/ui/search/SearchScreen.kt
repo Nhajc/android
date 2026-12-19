@@ -77,7 +77,7 @@ import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.model.category
 import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.library.message
-import com.nhajc.android.ui.playlist.AddToPlaylistSheet
+import com.nhajc.android.ui.playlist.AddToPlaylistScreen
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
 
@@ -115,7 +115,7 @@ fun SearchScreen(
         onAddToPlaylist = { songToAdd = it },
         snackbarHostState = snackbarHostState
     )
-    AddToPlaylistSheet(songToAdd, snackbarHostState) { songToAdd = null }
+    AddToPlaylistScreen(songToAdd, snackbarHostState) { songToAdd = null }
 }
 
 @Composable

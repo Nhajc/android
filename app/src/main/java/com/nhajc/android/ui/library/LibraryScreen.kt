@@ -62,7 +62,7 @@ import com.nhajc.android.ui.common.SortButton
 import com.nhajc.android.ui.common.UserAvatarButton
 import com.nhajc.android.ui.common.ViewStyleButton
 import com.nhajc.android.ui.common.label
-import com.nhajc.android.ui.playlist.AddToPlaylistSheet
+import com.nhajc.android.ui.playlist.AddToPlaylistScreen
 import com.nhajc.android.ui.playlist.NewPlaylistDialog
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
@@ -216,7 +216,7 @@ private fun LibraryScreen(
         }
     }
 
-    AddToPlaylistSheet(songToAdd, snackbarHostState) { songToAdd = null }
+    AddToPlaylistScreen(songToAdd, snackbarHostState) { songToAdd = null }
 
     if (uiState.isNewPlaylistOpen) {
         NewPlaylistDialog(
