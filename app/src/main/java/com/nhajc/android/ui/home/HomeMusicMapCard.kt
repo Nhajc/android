@@ -67,8 +67,8 @@ internal fun HomeMusicMapCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(stringResource(R.string.home_music_map_hint), style = MaterialTheme.typography.bodySmall)
-                if (state.overview?.cached == true || state.overview?.stale == true) {
-                    Text(stringResource(R.string.music_map_cached), style = MaterialTheme.typography.labelSmall)
+                if (state.overview?.stale == true) {
+                    Text(stringResource(R.string.music_map_stale), style = MaterialTheme.typography.labelSmall)
                 }
                 if (state.error != null) {
                     Text(

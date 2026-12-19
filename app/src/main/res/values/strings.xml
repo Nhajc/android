@@ -326,7 +326,7 @@
     <string name="music_map_legend">Unique contributing listeners: blue → teal → green → gold. Gray: not enough data. White border: selected region.</string>
     <string name="music_map_conflict">The data changed or this association already exists. Refresh and check your selection.</string>
     <string name="music_map_updated">Updated: %1$s UTC</string>
-    <string name="music_map_cached">Showing saved or older statistics. Refresh when connected.</string>
+    <string name="music_map_stale">Statistics are awaiting an update. Refresh to check again.</string>
     <string name="music_map_help_contribute">Help build the map — choose whether to contribute</string>
     <string name="music_map_top">Top songs</string>
     <string name="music_map_artists">Artists</string>

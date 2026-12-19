@@ -1,6 +1,7 @@
 package com.nhajc.android.playback
 
 import android.content.Intent
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -31,6 +32,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,7 +96,6 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
         player.addListener(queueListener)
-        MusicListeningTracker(musicMap, scope).attach(player)
 
         session = MediaLibrarySession.Builder(this, player, SessionCallback()).build()
     }
@@ -197,6 +198,13 @@ class PlaybackService : MediaLibraryService() {
             val songId = Uuid.parseOrNull(item.mediaId) ?: return false
             val time = Clock.System.now()
             scope.launch {
+                try {
+                    musicMap.recordPlaybackStart(entry.actor, songId, time)
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    Log.e("MusicMap", "Unable to queue playback start", exception)
+                }
                 account.accountMutex.withLock {
                     if (account.activeAccountId.first() != entry.actor) return@withLock
                     database.withWriteTransaction {
