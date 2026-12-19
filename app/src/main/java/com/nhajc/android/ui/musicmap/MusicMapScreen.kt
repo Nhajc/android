@@ -209,9 +209,9 @@ fun MusicMapRoute(
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                    if (detail.cached || detail.stale) {
+                    if (detail.stale) {
                         Text(
-                            stringResource(R.string.music_map_cached),
+                            stringResource(R.string.music_map_stale),
                             style = MaterialTheme.typography.labelSmall
                         )
                     }

@@ -22,8 +22,7 @@ data class MusicMapOverview(
     val asOf: Instant?,
     val period: Int,
     val stale: Boolean,
-    val regions: List<MusicRegionStatus>,
-    val cached: Boolean = false
+    val regions: List<MusicRegionStatus>
 )
 
 data class MusicArtistLink(val linkId: Uuid, val artist: ArtistSummary, val kind: String, val note: String)
@@ -40,8 +39,7 @@ data class MusicMapDetail(
     val intensity: Int,
     val songs: List<Song>,
     val artists: List<MusicArtistLink>,
-    val playlists: List<MusicPlaylist>,
-    val cached: Boolean = false
+    val playlists: List<MusicPlaylist>
 )
 
 data class MusicMapPreferences(

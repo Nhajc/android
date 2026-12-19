@@ -91,8 +91,7 @@ data class MusicListenRequest(
     val songId: Uuid,
     val confirmationId: Uuid,
     val epoch: Uuid,
-    val startedAt: Instant,
-    val elapsedMs: Long
+    val startedAt: Instant
 )
 
 @Serializable

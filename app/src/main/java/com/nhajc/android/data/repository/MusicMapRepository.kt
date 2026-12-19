@@ -2,7 +2,6 @@ package com.nhajc.android.data.repository
 
 import android.content.Context
 import android.util.Log
-import androidx.room3.withWriteTransaction
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -12,11 +11,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.database.MusicMapCache
 import com.nhajc.android.data.database.MusicMapEventRow
-import com.nhajc.android.data.database.MusicMapPreferenceRow
-import com.nhajc.android.data.database.MusicMapProgressRow
-import com.nhajc.android.data.database.MusicPlaybackState
+import com.nhajc.android.data.datastore.MusicMapDataStore
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AppError
 import com.nhajc.android.data.model.AppException
@@ -63,6 +59,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -73,7 +70,8 @@ class MusicMapRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: MusicMapApi,
     private val database: AppDatabase,
-    private val account: SessionDataStore
+    private val account: SessionDataStore,
+    private val store: MusicMapDataStore
 ) {
     private val dao = database.musicMapDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -87,9 +85,7 @@ class MusicMapRepository @Inject constructor(
         if (actor == null) {
             flowOf(null)
         } else {
-            dao.observePreferences(actor.toString()).map { row ->
-                row?.let { networkJson.decodeFromString<MusicPreferencesResponse>(it.payload).model(actor.toString()) }
-            }
+            store.observePreferences(actor.toString()).map { it?.model(actor.toString()) }
         }
     }
 
@@ -100,16 +96,17 @@ class MusicMapRepository @Inject constructor(
                 if (previous != null && previous != actor) {
                     val old = requireNotNull(previous)
                     work.cancelAllWorkByTag("music-map-$old")
-                    database.withWriteTransaction {
+                    account.accountMutex.withLock {
                         dao.clearEvents(old)
-                        dao.clearProgress(old)
-                        dao.clearPreferences(old)
-                        dao.clearCache(old)
+                        store.clear(old)
                     }
                 }
                 previous = actor
                 if (actor != null) {
                     try {
+                        account.withAccount { current ->
+                            if (current.toString() == actor) recoverPendingStart(actor)
+                        }
                         refreshPreferences()
                     } catch (
                         exception: CancellationException
@@ -127,35 +124,14 @@ class MusicMapRepository @Inject constructor(
 
     suspend fun regions(): List<MusicRegion> = withContext(Dispatchers.IO) { catalog.regions.map { it.model() } }
 
-    suspend fun overview(days: Int): MusicMapOverview = account.withAccount { owner ->
-        val actor = owner.toString()
-        val key = "overview-$days"
-        try {
-            val data = call { api.overview(period(days)) }
-            if (data.version != catalog.version) throw AppException(AppError.CONFLICT)
-            dao.cache(MusicMapCache(actor, key, networkJson.encodeToString(data)))
-            data.model()
-        } catch (error: AppException) {
-            if (error.error != AppError.NETWORK && error.error != AppError.SERVER) throw error
-            val cached = dao.cache(actor, key) ?: throw error
-            networkJson.decodeFromString<MusicOverviewResponse>(cached.payload).model().copy(cached = true)
-        }
+    suspend fun overview(days: Int): MusicMapOverview = account.withAccount {
+        val data = call { api.overview(period(days)) }
+        if (data.version != catalog.version) throw AppException(AppError.CONFLICT)
+        data.model()
     }
 
-    suspend fun detail(code: String, days: Int, snapshot: String?): MusicMapDetail = account.withAccount { owner ->
-        val actor = owner.toString()
-        val key = "detail-$code-$days"
-        try {
-            val data = call { api.detail(code, period(days), snapshot?.let(Uuid::parse)) }
-            dao.cache(MusicMapCache(actor, key, networkJson.encodeToString(data)))
-            data.model()
-        } catch (error: AppException) {
-            if (error.error != AppError.NETWORK && error.error != AppError.SERVER) throw error
-            val cached = dao.cache(actor, key) ?: throw error
-            val data = networkJson.decodeFromString<MusicDetailResponse>(cached.payload)
-            if (data.snapshotId?.toString() != snapshot) throw error
-            data.model().copy(cached = true)
-        }
+    suspend fun detail(code: String, days: Int, snapshot: String?): MusicMapDetail = account.withAccount {
+        call { api.detail(code, period(days), snapshot?.let(Uuid::parse)) }.model()
     }
 
     suspend fun refreshPreferences() = account.withAccount { actor ->
@@ -170,7 +146,6 @@ class MusicMapRepository @Inject constructor(
     suspend fun setPreferences(enabled: Boolean, code: String?) = account.withAccount { actor ->
         val response = call { api.preferences(MusicPreferencesRequest(enabled, code)) }
         applyPreferences(actor.toString(), response)
-        dao.clearCache(actor.toString())
         if (response.enabled) {
             schedulePeriodic(actor.toString())
         } else {
@@ -179,88 +154,57 @@ class MusicMapRepository @Inject constructor(
     }
 
     private suspend fun applyPreferences(owner: String, response: MusicPreferencesResponse) {
-        val old = dao.preferences(owner)?.let { networkJson.decodeFromString<MusicPreferencesResponse>(it.payload) }
-        database.withWriteTransaction {
-            if (!response.enabled || old?.epoch != response.epoch) {
-                dao.clearEvents(owner)
-                dao.clearProgress(owner)
-            }
-            dao.preferences(MusicMapPreferenceRow(owner, networkJson.encodeToString(response)))
-        }
+        val old = store.preferences(owner)
+        val reset = !response.enabled || old?.epoch != response.epoch
+        // Persist revocation before touching Room; stale outbox rows can only be rejected by the server.
+        store.savePreferences(owner, response, reset)
+        if (reset) dao.clearEvents(owner)
     }
 
-    suspend fun prepareTracking(owner: String, song: String, continuing: Boolean): MusicPlaybackState? =
-        account.withAccount { actor ->
-            if (actor.toString() != owner) return@withAccount null
-            val saved = dao.progress(owner)?.let { networkJson.decodeFromString<MusicPlaybackState>(it.payload) }
-            val now = Clock.System.now()
-            if (continuing && saved?.songId == song &&
-                now.toEpochMilliseconds() - Instant.parse(saved.startedAt).toEpochMilliseconds() in 0..259_200_000
-            ) {
-                return@withAccount saved
-            }
-            val pref = dao.preferences(owner)?.let {
-                networkJson.decodeFromString<MusicPreferencesResponse>(it.payload).model(owner)
-            }
-            MusicPlaybackState(
-                owner,
-                song,
-                Uuid.random().toString(),
-                now.toString(),
-                epoch = pref?.takeIf { it.usable(now) }?.epoch,
-                confirmationId = pref?.takeIf { it.usable(now) }?.confirmationId
-            )
-        }
+    /** Called once by the same actual-playback callback that updates Library history. */
+    suspend fun recordPlaybackStart(actor: Uuid, song: Uuid, startedAt: Instant) = account.withAccount { current ->
+        if (current != actor) return@withAccount
+        val owner = actor.toString()
+        recoverPendingStart(owner)
+        val preferences = store.preferences(owner)?.model(owner) ?: return@withAccount
+        if (!preferences.usable(startedAt)) return@withAccount
+        val event = MusicListenRequest(
+            Uuid.random(),
+            song,
+            Uuid.parse(requireNotNull(preferences.confirmationId)),
+            Uuid.parse(requireNotNull(preferences.epoch)),
+            startedAt
+        )
+        // Write intent first. A crash before/after enqueue replays the SAME event ID on startup.
+        store.savePendingStart(owner, event)
+        recoverPendingStart(owner)
+    }
 
-    suspend fun saveTracking(progress: MusicPlaybackState, durationMs: Long): MusicPlaybackState =
-        account.withAccount { actor ->
-            if (actor.toString() != progress.owner) return@withAccount progress
-            val owner = progress.owner
-            val pref = dao.preferences(owner)?.let {
-                networkJson.decodeFromString<MusicPreferencesResponse>(it.payload)
-            }
-            val threshold = minOf(30_000L, (durationMs + 1) / 2)
-            val reached = !progress.emitted && durationMs > 0 && progress.elapsedMs >= threshold
-            val next = if (reached) progress.copy(emitted = true) else progress
-            var queued = false
-            database.withWriteTransaction {
-                if (reached && progress.epoch != null && progress.confirmationId != null &&
-                    pref?.enabled == true && pref.epoch.toString() == progress.epoch
-                ) {
-                    val payload = MusicListenRequest(
-                        Uuid.parse(progress.eventId),
-                        Uuid.parse(progress.songId),
-                        Uuid.parse(progress.confirmationId),
-                        Uuid.parse(progress.epoch),
-                        Instant.parse(progress.startedAt),
-                        progress.elapsedMs
-                    )
-                    dao.enqueue(
-                        MusicMapEventRow(
-                            progress.eventId,
-                            owner,
-                            networkJson.encodeToString(payload),
-                            Clock.System.now().toEpochMilliseconds()
-                        )
-                    )
-                    queued = true
-                }
-                val existing = dao.progress(owner)?.let { networkJson.decodeFromString<MusicPlaybackState>(it.payload) }
-                if (existing == null || existing.eventId == next.eventId ||
-                    Instant.parse(existing.startedAt) <= Instant.parse(next.startedAt)
-                ) {
-                    dao.progress(MusicMapProgressRow(owner, networkJson.encodeToString(next)))
-                }
-            }
-            if (queued) enqueueSync(owner)
-            next
+    private suspend fun recoverPendingStart(owner: String) {
+        val pending = store.pendingStart(owner) ?: return
+        val preferences = store.preferences(owner)
+        if (preferences?.enabled == true && preferences.epoch == pending.epoch) {
+            dao.enqueue(
+                MusicMapEventRow(
+                    pending.id.toString(),
+                    owner,
+                    networkJson.encodeToString(pending),
+                    pending.startedAt.toEpochMilliseconds()
+                )
+            )
+            store.clearPendingStart(owner)
+            enqueueSync(owner)
+        } else {
+            store.clearPendingStart(owner)
         }
+    }
 
     suspend fun sync(owner: String) = account.withAccount { actor ->
         if (actor.toString() != owner) return@withAccount
         val pref = call { api.preferences() }
         applyPreferences(owner, pref)
         if (!pref.enabled) return@withAccount
+        recoverPendingStart(owner)
         while (true) {
             val rows = dao.pending(owner)
             if (rows.isEmpty()) break

@@ -27,13 +27,10 @@ import com.nhajc.android.data.database.model.WantedSongView
         PlaylistEntity::class,
         PlaylistSongCrossRef::class,
         QueueItemEntity::class,
-        MusicMapCache::class,
-        MusicMapPreferenceRow::class,
-        MusicMapEventRow::class,
-        MusicMapProgressRow::class
+        MusicMapEventRow::class
     ],
     views = [WantedSongView::class],
-    version = 3
+    version = 4
 )
 @ColumnTypeConverters(Converters::class)
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
