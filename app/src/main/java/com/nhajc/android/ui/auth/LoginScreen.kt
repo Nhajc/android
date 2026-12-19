@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nhajc.android.R
+import com.nhajc.android.data.model.UserError
 import com.nhajc.android.ui.theme.NhajcTheme
 
 @Composable
@@ -161,6 +162,117 @@ private fun LoginScreen(
             Text(stringResource(R.string.sign_up))
         }
     }
+}
+
+@Composable
+fun AuthContainer(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Text(
+                    text = title,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+fun PasswordInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    onSubmit: () -> Unit,
+    isError: Boolean = false,
+    supportingText: String = ""
+) {
+    var isVisible by rememberSaveable { mutableStateOf(false) }
+
+    val transformation = if (isVisible) {
+        VisualTransformation.None
+    } else {
+        PasswordVisualTransformation()
+    }
+
+    val visibilityIcon = if (isVisible) {
+        Icons.Outlined.VisibilityOff
+    } else {
+        Icons.Outlined.Visibility
+    }
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(stringResource(R.string.password)) },
+        leadingIcon = {
+            Icon(Icons.Outlined.Lock, contentDescription = null)
+        },
+        trailingIcon = {
+            IconButton(
+                onClick = { isVisible = !isVisible },
+                enabled = enabled
+            ) {
+                Icon(
+                    imageVector = visibilityIcon,
+                    contentDescription = if (isVisible) {
+                        stringResource(R.string.hide_password)
+                    } else {
+                        stringResource(R.string.show_password)
+                    }
+                )
+            }
+        },
+        visualTransformation = transformation,
+        isError = isError,
+        supportingText = { Text(supportingText) },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            autoCorrectEnabled = false
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                if (enabled) {
+                    onSubmit()
+                }
+            }
+        ),
+        shape = MaterialTheme.shapes.medium
+    )
+}
+
+@StringRes
+fun UserError.message(): Int = when (this) {
+    UserError.INVALID_CREDENTIALS -> R.string.error_invalid_credentials
+    UserError.USER_EXISTS -> R.string.error_user_exists
+    UserError.INVALID_INPUT -> R.string.error_invalid_input
+    UserError.INVALID_IMAGE -> R.string.error_invalid_image
+    UserError.SESSION_ENDED -> R.string.error_session_ended
+    UserError.NETWORK -> R.string.error_network
+    UserError.INVALID_RESPONSE -> R.string.error_invalid_response
+    UserError.SERVER -> R.string.error_server
 }
 
 @Preview(

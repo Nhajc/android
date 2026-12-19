@@ -2,6 +2,7 @@ package com.nhajc.android.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,26 +11,31 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
@@ -43,12 +49,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.material3.MiniController
 import androidx.media3.ui.compose.material3.buttons.NextButton
 import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
 import androidx.media3.ui.compose.material3.buttons.PreviousButton
@@ -58,11 +66,13 @@ import androidx.media3.ui.compose.material3.indicator.DurationText
 import androidx.media3.ui.compose.material3.indicator.PositionText
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
+import androidx.media3.ui.compose.state.rememberPlaylistState
 import com.nhajc.android.R
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.ui.common.ArtistLine
 import com.nhajc.android.ui.common.CoverImage
 import com.nhajc.android.ui.common.DownloadIndicator
+import com.nhajc.android.ui.common.MediaListItem
 import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.library.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
@@ -301,3 +311,88 @@ private fun FavoriteButton(isFavorite: Boolean, enabled: Boolean, onClick: () ->
 }
 
 private const val SHEET_PEEK_HEIGHT = 48
+
+@OptIn(UnstableApi::class)
+@Composable
+fun MiniPlayer(onOpen: () -> Unit, viewModel: PlayerViewModel = hiltViewModel()) {
+    val player by viewModel.player.collectAsStateWithLifecycle()
+
+    val current = player
+
+    if (current == null) {
+        return
+    }
+
+    val mediaItemState = rememberCurrentMediaItemState(current)
+
+    if (mediaItemState.mediaItem == null) {
+        return
+    }
+
+    MiniController(
+        player = current,
+        onClick = onOpen,
+        artwork = {
+            CoverImage(
+                url = mediaItemState.mediaMetadata.artworkUri?.toString(),
+                fallbackIcon = Icons.Outlined.Album,
+                modifier = Modifier.size(48.dp)
+            )
+        }
+    )
+}
+
+private enum class PlayerTab { UP_NEXT, COMMENTS }
+
+private const val SHEET_HEIGHT_FRACTION = 0.9f
+
+@Composable
+private fun PlayerSheet(player: Player, selectedTab: PlayerTab, onTabSelect: (PlayerTab) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(SHEET_HEIGHT_FRACTION)
+    ) {
+        PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+            for (tab in PlayerTab.entries) {
+                Tab(
+                    selected = tab == selectedTab,
+                    onClick = { onTabSelect(tab) },
+                    text = { Text(stringResource(tab.label())) }
+                )
+            }
+        }
+
+        when (selectedTab) {
+            PlayerTab.UP_NEXT -> UpNext(player)
+            PlayerTab.COMMENTS -> CommentsScreen(player)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun UpNext(player: Player) {
+    val playlistState = rememberPlaylistState(player)
+
+    LazyColumn {
+        items(count = playlistState.mediaItemCount) { index ->
+            val metadata = playlistState.getMediaItemAt(index).mediaMetadata
+
+            MediaListItem(
+                title = metadata.title?.toString().orEmpty(),
+                subtitle = metadata.artist?.toString(),
+                imageUrl = metadata.artworkUri?.toString(),
+                fallbackIcon = Icons.Outlined.MusicNote,
+                onClick = { playlistState.seekToMediaItem(index) },
+                isHighlighted = index == playlistState.currentMediaItemIndex
+            )
+        }
+    }
+}
+
+@StringRes
+private fun PlayerTab.label(): Int = when (this) {
+    PlayerTab.UP_NEXT -> R.string.up_next
+    PlayerTab.COMMENTS -> R.string.comments
+}

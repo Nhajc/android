@@ -1,17 +1,15 @@
 package com.nhajc.android.ui.admin
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,31 +24,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.More
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,11 +50,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -75,9 +63,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,815 +73,68 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nhajc.android.R
 import com.nhajc.android.data.model.AdminError
 import com.nhajc.android.data.model.AdminFile
-import com.nhajc.android.data.model.AdminValidation
+import com.nhajc.android.data.model.AdminSong
 import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.ReleaseType
-import com.nhajc.android.data.model.UploadQueueItem
-import com.nhajc.android.data.model.UploadStatus
+import com.nhajc.android.ui.theme.NhajcTheme
+import kotlin.uuid.Uuid
+import sh.calvin.reorderable.ReorderableCollectionItemScope
 
 @Composable
-fun AdminRoute(onExit: () -> Unit, onBusyChanged: (Boolean) -> Unit = {}, viewModel: AdminViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val back = { if (!viewModel.back()) onExit() }
-    LaunchedEffect(state.busy, state.uploadQueue) {
-        onBusyChanged(state.busy || state.uploadQueue.any { it.uploadedId != null })
-    }
-    DisposableEffect(Unit) { onDispose { onBusyChanged(false) } }
-    BackHandler { back() }
-    AdminScreen(state, viewModel::handle, back)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, onBack: () -> Unit) {
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { onEvent(AdminEvent.FileSelected(it, true)) }
-    }
-    val batchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) onEvent(AdminEvent.AudioFilesSelected(uris))
-    }
-    val listState = rememberLazyListState()
-    val drag = rememberSongDragState(listState) { id, target -> onEvent(AdminEvent.MoveSong(id, target)) }
-    LaunchedEffect(state.page, state.songOrder == null) { drag.stop() }
-    LaunchedEffect(state.page) { listState.scrollToItem(0) }
-    LaunchedEffect(state.editingUpload) {
-        if (state.page == AdminPage.REVIEW_UPLOADS && state.editingUpload != null) listState.animateScrollToItem(0)
-    }
-    LaunchedEffect(state.error) { if (state.error != null) listState.animateScrollToItem(0) }
-    Scaffold(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, topBar = {
-        TopAppBar(
-            title = {
-                Text(
-                    if (state.editingArtist != null || state.editingRelease != null || state.editingGenre != null) {
-                        stringResource(R.string.manage_edit_title, stringResource(state.page.title()))
-                    } else {
-                        stringResource(state.page.title())
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-            ),
-            navigationIcon = {
-                IconButton(onClick = onBack, enabled = !state.busy) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-                }
-            }
-        )
-    }) { padding ->
-        if (state.confirmDiscard) {
-            AlertDialog(
-                onDismissRequest = { onEvent(AdminEvent.KeepUploads) },
-                title = { Text(stringResource(R.string.admin_discard_title)) },
-                text = { Text(stringResource(R.string.admin_discard_hint)) },
-                confirmButton = {
-                    TextButton(enabled = !state.busy, onClick = {
-                        onEvent(AdminEvent.DiscardUploads)
-                    }) { Text(stringResource(R.string.admin_discard)) }
-                },
-                dismissButton = {
-                    TextButton(enabled = !state.busy, onClick = {
-                        onEvent(AdminEvent.KeepUploads)
-                    }) { Text(stringResource(R.string.admin_keep_editing)) }
-                }
+fun AdminScreen(
+    onBack: () -> Unit,
+    onOpenArtists: () -> Unit,
+    onOpenGenres: () -> Unit,
+    onOpenReleases: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AdminScaffold(stringResource(R.string.admin_title_home), onBack, modifier) {
+        item { AdminHero() }
+        item {
+            AdminDestination(
+                R.string.search_artists,
+                R.string.admin_artists_description,
+                Icons.Default.Person,
+                onOpenArtists
             )
         }
-        CatalogDialogs(state, onEvent)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when {
-                state.checkingAccess -> item { AdminLoading() }
-
-                !state.isAdmin -> item { Text(stringResource(R.string.admin_access_required)) }
-
-                else -> {
-                    if (state.saved) {
-                        item {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                                    Text(
-                                        stringResource(R.string.admin_saved),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (state.error != null) {
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(stringResource(state.error.message()), color = MaterialTheme.colorScheme.error)
-                                if (!state.busy &&
-                                    state.page in listOf(
-                                        AdminPage.ARTISTS,
-                                        AdminPage.RELEASES,
-                                        AdminPage.GENRES,
-                                        AdminPage.ARTIST,
-                                        AdminPage.RELEASE,
-                                        AdminPage.NEW_RELEASE,
-                                        AdminPage.REVIEW_UPLOADS
-                                    )
-                                ) {
-                                    TextButton(onClick = {
-                                        onEvent(AdminEvent.Retry)
-                                    }) { Text(stringResource(R.string.search_retry)) }
-                                }
-                            }
-                        }
-                    }
-                    when (state.page) {
-                        AdminPage.HOME -> {
-                            item { AdminHero() }
-                            item {
-                                AdminDestination(
-                                    R.string.search_artists,
-                                    R.string.admin_artists_description,
-                                    Icons.Default.Person
-                                ) {
-                                    onEvent(AdminEvent.Navigate(AdminPage.ARTISTS))
-                                }
-                            }
-                            item {
-                                AdminDestination(
-                                    R.string.admin_genres,
-                                    R.string.admin_genres_description,
-                                    Icons.Default.Category
-                                ) {
-                                    onEvent(AdminEvent.Navigate(AdminPage.GENRES))
-                                }
-                            }
-                            item {
-                                AdminDestination(
-                                    R.string.search_releases,
-                                    R.string.admin_releases_description,
-                                    Icons.Default.Album
-                                ) {
-                                    onEvent(AdminEvent.Navigate(AdminPage.RELEASES))
-                                }
-                            }
-                        }
-
-                        AdminPage.ARTISTS, AdminPage.RELEASES -> {
-                            val artists = state.page == AdminPage.ARTISTS
-                            item {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Text(
-                                        pluralStringResource(
-                                            R.plurals.admin_items_loaded,
-                                            if (artists) state.artists.size else state.releases.size,
-                                            if (artists) state.artists.size else state.releases.size
-                                        ),
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    FilledTonalButton(onClick = {
-                                        onEvent(
-                                            AdminEvent.Navigate(
-                                                if (artists) AdminPage.NEW_ARTIST else AdminPage.NEW_RELEASE
-                                            )
-                                        )
-                                    }, shape = RoundedCornerShape(14.dp)) {
-                                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            stringResource(
-                                                if (artists) R.string.admin_add_artist else R.string.admin_add_release
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                OutlinedTextField(
-                                    value = state.query, onValueChange = {
-                                        onEvent(AdminEvent.Query(it))
-                                    },
-                                    label = {
-                                        Text(
-                                            stringResource(
-                                                if (artists) R.string.admin_find_artist else R.string.admin_find_release
-                                            )
-                                        )
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                                    trailingIcon = {
-                                        if (state.query.isNotEmpty()) {
-                                            IconButton(onClick = { onEvent(AdminEvent.Query("")) }) {
-                                                Icon(Icons.Default.Close, stringResource(R.string.search_clear))
-                                            }
-                                        }
-                                    },
-                                    singleLine = true, shape = RoundedCornerShape(16.dp),
-                                    isError = state.query.trim().length > 100, modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            if (artists) {
-                                items(state.artists, key = { it.id.toString() }) { artist ->
-                                    CatalogCard(artist.name, null, artist.avatarUrl, artist = true) {
-                                        onEvent(AdminEvent.OpenArtist(artist.id))
-                                    }
-                                }
-                            } else {
-                                items(state.releases, key = { it.id.toString() }) { release ->
-                                    ReleaseCard(release) { onEvent(AdminEvent.OpenRelease(release.id)) }
-                                }
-                            }
-                            if (state.loading) {
-                                item { AdminLoading() }
-                            } else if (state.error == null &&
-                                (if (artists) state.artists.isEmpty() else state.releases.isEmpty())
-                            ) {
-                                item {
-                                    Text(
-                                        stringResource(
-                                            if (state.query.isBlank()) {
-                                                R.string.admin_catalog_empty
-                                            } else {
-                                                R.string.search_empty_title
-                                            }
-                                        )
-                                    )
-                                }
-                            }
-                            if (state.hasNext) item { MoreButton(state.loading) { onEvent(AdminEvent.More) } }
-                        }
-
-                        AdminPage.GENRES -> {
-                            item {
-                                OutlinedTextField(
-                                    state.genreQuery,
-                                    { onEvent(AdminEvent.GenreQuery(it)) },
-                                    label = { Text(stringResource(R.string.manage_search_genres)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                            }
-                            item {
-                                Button(onClick = {
-                                    onEvent(AdminEvent.Navigate(AdminPage.NEW_GENRE))
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.admin_add_genre))
-                                }
-                            }
-                            items(state.genres, key = { it.id.toString() }) { genre ->
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                                ) {
-                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Text(genre.name)
-                                        CatalogActionRow(state.busy, { onEvent(AdminEvent.EditGenre(genre)) }, {
-                                            onEvent(
-                                                AdminEvent.Delete(
-                                                    CatalogDeletion(
-                                                        "genre",
-                                                        genre.id,
-                                                        genre.name
-                                                    )
-                                                )
-                                            )
-                                        })
-                                    }
-                                }
-                            }
-                            if (state.loadingGenres) {
-                                item { AdminLoading() }
-                            } else if (state.genres.isEmpty() &&
-                                state.error == null
-                            ) {
-                                item { Text(stringResource(R.string.admin_no_genres)) }
-                            }
-                            if (state.moreGenres) {
-                                item {
-                                    MoreButton(state.loadingGenres) { onEvent(AdminEvent.MoreGenres) }
-                                }
-                            }
-                        }
-
-                        AdminPage.NEW_ARTIST -> item {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                if (state.editingArtist != null) {
-                                    AsyncImage(
-                                        state.artist?.avatarUrl,
-                                        stringResource(R.string.manage_current_image),
-                                        Modifier.size(100.dp),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                                AdminTextField(state.artistDraft.name, R.string.admin_name, state.busy, 255) {
-                                    onEvent(AdminEvent.Field(AdminField.ARTIST_NAME, it))
-                                }
-                                FileSelection(
-                                    state.artistDraft.image,
-                                    true,
-                                    state.busy,
-                                    {
-                                        imagePicker.launch(arrayOf("image/jpeg", "image/png"))
-                                    },
-                                    { onEvent(AdminEvent.RemoveFile) }
-                                )
-                                SaveButton(state.busy) { onEvent(AdminEvent.Submit) }
-                            }
-                        }
-
-                        AdminPage.NEW_GENRE -> item {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                AdminTextField(state.genreName, R.string.admin_name, state.busy, 100) {
-                                    onEvent(AdminEvent.Field(AdminField.GENRE_NAME, it))
-                                }
-                                SaveButton(state.busy) { onEvent(AdminEvent.Submit) }
-                            }
-                        }
-
-                        AdminPage.NEW_RELEASE -> item {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                if (state.editingRelease != null) {
-                                    AsyncImage(
-                                        state.release?.release?.coverUrl,
-                                        stringResource(R.string.manage_current_image),
-                                        Modifier.size(100.dp),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                                AdminTextField(state.releaseDraft.title, R.string.admin_title, state.busy, 255) {
-                                    onEvent(AdminEvent.Field(AdminField.RELEASE_TITLE, it))
-                                }
-                                Text(stringResource(R.string.admin_release_type), fontWeight = FontWeight.SemiBold)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ReleaseType.entries.filter { it != ReleaseType.UNKNOWN }.forEach { type ->
-                                        FilterChip(
-                                            selected = state.releaseDraft.type == type,
-                                            enabled = !state.busy,
-                                            onClick = {
-                                                onEvent(AdminEvent.Type(type))
-                                            },
-                                            label = { Text(stringResource(type.label())) }
-                                        )
-                                    }
-                                }
-                                OutlinedTextField(
-                                    value = state.releaseDraft.date,
-                                    onValueChange = { onEvent(AdminEvent.Field(AdminField.RELEASE_DATE, it)) },
-                                    enabled = !state.busy,
-                                    label = {
-                                        Text(stringResource(R.string.admin_release_date))
-                                    },
-                                    placeholder = { Text(stringResource(R.string.admin_date_format)) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Text(stringResource(R.string.admin_artist_credits), fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    stringResource(R.string.admin_credit_order),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                state.releaseDraft.artists.forEachIndexed { index, artist ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${index + 1}. ${artist.name}", Modifier.weight(1f))
-                                        IconButton(
-                                            enabled = !state.busy && index > 0,
-                                            onClick = {
-                                                onEvent(AdminEvent.MoveArtist(artist.id, -1))
-                                            }
-                                        ) {
-                                            Icon(Icons.Default.ArrowUpward, stringResource(R.string.admin_move_up))
-                                        }
-                                        IconButton(
-                                            enabled = !state.busy && index < state.releaseDraft.artists.lastIndex,
-                                            onClick = {
-                                                onEvent(AdminEvent.MoveArtist(artist.id, 1))
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Default.ArrowDownward,
-                                                stringResource(R.string.admin_move_down)
-                                            )
-                                        }
-                                        IconButton(enabled = !state.busy, onClick = {
-                                            onEvent(AdminEvent.RemoveArtist(artist.id))
-                                        }) { Icon(Icons.Default.Close, stringResource(R.string.admin_remove_artist)) }
-                                    }
-                                }
-                                OutlinedTextField(
-                                    state.pickerQuery,
-                                    { onEvent(AdminEvent.Query(it, true)) },
-                                    label = { Text(stringResource(R.string.admin_find_artist)) },
-                                    singleLine = true,
-                                    enabled = !state.busy,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                state.pickerArtists.filterNot { a ->
-                                    state.releaseDraft.artists.any { it.id == a.id }
-                                }.forEach { artist ->
-                                    OutlinedButton(onClick = {
-                                        onEvent(AdminEvent.AddArtist(artist))
-                                    }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.Add, null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(artist.name)
-                                    }
-                                }
-                                if (state.loadingPicker) {
-                                    AdminLoading()
-                                } else if (state.pickerQuery.isNotBlank() &&
-                                    state.pickerArtists.isEmpty()
-                                ) {
-                                    Text(stringResource(R.string.search_empty_title))
-                                }
-                                if (state.morePickerArtists) {
-                                    MoreButton(state.loadingPicker || state.busy) {
-                                        onEvent(AdminEvent.MoreArtists)
-                                    }
-                                }
-                                Text(stringResource(R.string.admin_genres_optional), fontWeight = FontWeight.SemiBold)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    state.genres.forEach { genre ->
-                                        FilterChip(
-                                            selected = genre.id in state.releaseDraft.genreIds,
-                                            enabled = !state.busy,
-                                            onClick = {
-                                                onEvent(AdminEvent.ToggleGenre(genre.id))
-                                            },
-                                            label = { Text(genre.name) }
-                                        )
-                                    }
-                                }
-                                if (state.loadingGenres) {
-                                    AdminLoading()
-                                } else if (state.genres.isEmpty()) {
-                                    Text(stringResource(R.string.admin_no_genres))
-                                }
-                                if (state.moreGenres) {
-                                    MoreButton(state.loadingGenres || state.busy) {
-                                        onEvent(AdminEvent.MoreGenres)
-                                    }
-                                }
-                                FileSelection(
-                                    state.releaseDraft.image,
-                                    true,
-                                    state.busy,
-                                    {
-                                        imagePicker.launch(arrayOf("image/jpeg", "image/png"))
-                                    },
-                                    { onEvent(AdminEvent.RemoveFile) }
-                                )
-                                SaveButton(state.busy) { onEvent(AdminEvent.Submit) }
-                            }
-                        }
-
-                        AdminPage.ARTIST -> {
-                            if (state.loading) {
-                                item { AdminLoading() }
-                            } else {
-                                state.artist?.let { detail ->
-                                    item {
-                                        CatalogCard(detail.name, null, detail.avatarUrl, artist = true)
-                                        CatalogActionRow(state.busy, { onEvent(AdminEvent.EditArtist) }, {
-                                            onEvent(
-                                                AdminEvent.Delete(
-                                                    CatalogDeletion(
-                                                        "artist",
-                                                        detail.id,
-                                                        detail.name
-                                                    )
-                                                )
-                                            )
-                                        })
-                                    }
-                                    item {
-                                        Text(
-                                            stringResource(R.string.search_releases),
-                                            style = MaterialTheme.typography.titleMedium
-                                        )
-                                    }
-                                    if (detail.releases.isEmpty()) {
-                                        item {
-                                            Text(stringResource(R.string.admin_no_releases))
-                                        }
-                                    }
-                                    items(detail.releases, key = {
-                                        it.id.toString()
-                                    }) { release ->
-                                        ReleaseCard(release) { onEvent(AdminEvent.OpenRelease(release.id)) }
-                                    }
-                                }
-                            }
-                        }
-
-                        AdminPage.RELEASE -> {
-                            if (state.loading) {
-                                item { AdminLoading() }
-                            } else {
-                                state.release?.let { detail ->
-                                    item {
-                                        ReleaseCard(detail.release)
-                                        if (state.songOrder ==
-                                            null
-                                        ) {
-                                            CatalogActionRow(state.busy, { onEvent(AdminEvent.EditRelease) }, {
-                                                onEvent(
-                                                    AdminEvent.Delete(
-                                                        CatalogDeletion(
-                                                            "release",
-                                                            detail.release.id,
-                                                            detail.release.title
-                                                        )
-                                                    )
-                                                )
-                                            })
-                                        }
-                                    }
-                                    if (state.songOrder == null) {
-                                        item {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Button(onClick = {
-                                                    onEvent(AdminEvent.Navigate(AdminPage.BATCH_UPLOAD))
-                                                }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                                                    Icon(Icons.Default.QueueMusic, null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(stringResource(R.string.admin_upload_song))
-                                                }
-                                            }
-                                        }
-                                    }
-                                    item {
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                stringResource(R.string.search_songs),
-                                                Modifier.weight(1f),
-                                                style = MaterialTheme.typography.titleMedium
-                                            )
-                                            if (state.songOrder == null &&
-                                                detail.songs.size > 1
-                                            ) {
-                                                TextButton(
-                                                    enabled = !state.busy,
-                                                    onClick = {
-                                                        onEvent(AdminEvent.BeginReorder)
-                                                    }
-                                                ) { Text(stringResource(R.string.admin_reorder)) }
-                                            }
-                                        }
-                                    }
-                                    if (detail.songs.isEmpty()) item { Text(stringResource(R.string.admin_no_songs)) }
-                                    val ordered = state.songOrder?.let { ids ->
-                                        val songs = detail.songs.associateBy { it.id }
-                                        ids.mapNotNull { songs[it] }
-                                    }
-                                    if (ordered != null) {
-                                        item {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text(
-                                                    stringResource(R.string.admin_reorder_hint),
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Button(enabled = !state.busy && drag.draggedId == null, onClick = {
-                                                        onEvent(AdminEvent.SaveOrder)
-                                                    }) { Text(stringResource(R.string.admin_save_order)) }
-                                                    TextButton(enabled = !state.busy, onClick = {
-                                                        onEvent(AdminEvent.CancelReorder)
-                                                    }) { Text(stringResource(R.string.admin_cancel_order)) }
-                                                }
-                                            }
-                                        }
-                                        items(ordered, key = { "song:${it.id}" }) { song ->
-                                            val index = ordered.indexOfFirst { it.id == song.id }
-                                            ReorderSongRow(
-                                                song,
-                                                index + 1,
-                                                ordered.getOrNull(index - 1)?.id,
-                                                ordered.getOrNull(index + 1)?.id,
-                                                drag,
-                                                !state.busy
-                                            ) { id, target ->
-                                                onEvent(AdminEvent.MoveSong(id, target))
-                                            }
-                                        }
-                                    } else {
-                                        items(detail.songs, key = { "song:${it.id}" }) { song ->
-                                            ListItem(
-                                                modifier = Modifier.clickable(enabled = !state.busy) {
-                                                    onEvent(AdminEvent.EditSong(song))
-                                                },
-                                                headlineContent = {
-                                                    Text(song.title)
-                                                },
-                                                leadingContent = { Text(song.trackNumber.toString()) },
-                                                supportingContent = {
-                                                    Column {
-                                                        if (song.artists.isNotEmpty()) {
-                                                            Text(
-                                                                song.artists.joinToString(", ") {
-                                                                    it.name
-                                                                }
-                                                            )
-                                                        }
-                                                        song.description?.let {
-                                                            Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                        }
-                                                    }
-                                                },
-                                                trailingContent = {
-                                                    val minutes = song.durationSeconds / 60
-                                                    val seconds = (song.durationSeconds % 60).toString().padStart(
-                                                        2,
-                                                        '0'
-                                                    )
-
-                                                    Text("$minutes:$seconds")
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        AdminPage.BATCH_UPLOAD -> batchUploadContent(state, onEvent) {
-                            batchPicker.launch(arrayOf("*/*"))
-                        }
-
-                        AdminPage.REVIEW_UPLOADS -> reviewUploadsContent(state, onEvent, drag)
-                    }
-                }
-            }
+        item {
+            AdminDestination(
+                R.string.admin_genres,
+                R.string.admin_genres_description,
+                Icons.Default.Category,
+                onOpenGenres
+            )
+        }
+        item {
+            AdminDestination(
+                R.string.search_releases,
+                R.string.admin_releases_description,
+                Icons.Default.Album,
+                onOpenReleases
+            )
         }
     }
 }
 
-private fun LazyListScope.batchUploadContent(state: AdminUiState, onEvent: (AdminEvent) -> Unit, pick: () -> Unit) {
-    item {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            state.release?.release?.let { ReleaseCard(it) }
-            Text(stringResource(R.string.admin_queue_hint), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = pick, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.admin_choose_files))
-            }
-            if (state.uploadQueue.isNotEmpty()) {
-                Text(
-                    stringResource(
-                        R.string.admin_queue_summary,
-                        state.uploadQueue.count {
-                            it.status ==
-                                UploadStatus.DONE
-                        },
-                        state.uploadQueue.size
-                    )
-                )
-                if (state.busy) {
-                    Text(
-                        stringResource(R.string.admin_queue_keep_open),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            if (!state.busy && state.uploadQueue.any { it.status == UploadStatus.WAITING }) {
-                Button(onClick = {
-                    onEvent(AdminEvent.StartQueue)
-                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.admin_start_queue)) }
-            }
-            if (!state.busy && state.uploadQueue.any { it.status == UploadStatus.DONE }) {
-                Button(onClick = {
-                    onEvent(AdminEvent.ReviewUploads)
-                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.admin_review_songs)) }
-            }
-        }
-    }
-    items(state.uploadQueue, key = { it.id.toString() }) { item -> UploadQueueRow(item, state.busy, onEvent) }
-}
-
+@Preview(name = "Admin Light", uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Admin Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun UploadQueueRow(item: UploadQueueItem, busy: Boolean, onEvent: (AdminEvent) -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth().testTag("upload-queue:${item.id}"), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                when (item.status) {
-                    UploadStatus.UPLOADING, UploadStatus.PROCESSING -> CircularProgressIndicator(
-                        Modifier.size(24.dp).testTag("queue-spinner:${item.id}"),
-                        strokeWidth = 2.dp
-                    )
-
-                    UploadStatus.DONE -> Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-
-                    UploadStatus.FAILED -> Icon(
-                        Icons.Default.ErrorOutline,
-                        null,
-                        tint = MaterialTheme.colorScheme.error
-                    )
-
-                    UploadStatus.WAITING -> Icon(
-                        Icons.Default.Schedule,
-                        null,
-                        Modifier.testTag("queue-waiting:${item.id}"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        stringResource(item.status.label()),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (item.status ==
-                            UploadStatus.FAILED
-                        ) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                    Text(
-                        item.file.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (!busy &&
-                    item.status != UploadStatus.DONE
-                ) {
-                    IconButton(onClick = { onEvent(AdminEvent.RemoveQueued(item.id)) }) {
-                        Icon(Icons.Default.Close, stringResource(R.string.admin_remove_file))
-                    }
-                }
-            }
-            if (item.status == UploadStatus.UPLOADING && item.progress != null) {
-                LinearProgressIndicator(progress = { item.progress }, modifier = Modifier.fillMaxWidth())
-            }
-            if (!busy && item.status == UploadStatus.WAITING) {
-                OutlinedTextField(
-                    item.title,
-                    {
-                        onEvent(AdminEvent.QueueTitle(item.id, it))
-                    },
-                    label = { Text(stringResource(R.string.admin_title)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    isError =
-                        AdminValidation.name(item.title) != null
-                )
-            }
-            item.error?.let { error ->
-                Text(
-                    stringResource(error.message()),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            if (!busy && item.status == UploadStatus.FAILED) {
-                if (item.error ==
-                    AdminError.NETWORK
-                ) {
-                    Text(
-                        stringResource(R.string.admin_queue_network_hint),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                TextButton(onClick = {
-                    onEvent(AdminEvent.RetryQueued(item.id))
-                }) { Text(stringResource(R.string.search_retry)) }
-            }
-        }
+private fun AdminScreenPreview() {
+    NhajcTheme(darkTheme = isSystemInDarkTheme()) {
+        AdminScreen(onBack = {}, onOpenArtists = {}, onOpenGenres = {}, onOpenReleases = {})
     }
-}
-
-private fun UploadStatus.label() = when (this) {
-    UploadStatus.WAITING -> R.string.admin_queue_waiting
-    UploadStatus.UPLOADING -> R.string.admin_queue_uploading
-    UploadStatus.PROCESSING -> R.string.admin_queue_processing
-    UploadStatus.DONE -> R.string.admin_queue_done
-    UploadStatus.FAILED -> R.string.admin_queue_failed
 }
 
 @Composable
@@ -956,8 +194,119 @@ private fun AdminDestination(title: Int, description: Int, icon: ImageVector, on
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogCard(
+fun AdminScaffold(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backEnabled: Boolean = true,
+    listState: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit
+) {
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
+                navigationIcon = {
+                    IconButton(onClick = onBack, enabled = backEnabled) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun AdminErrorMessage(error: AdminError, onRetry: (() -> Unit)?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(error.message()), color = MaterialTheme.colorScheme.error)
+        if (onRetry != null) {
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.search_retry)) }
+        }
+    }
+}
+
+@Composable
+fun AdminSavedBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                stringResource(R.string.admin_saved),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
+@Composable
+fun AdminListHeader(count: Int, @StringRes addLabel: Int, onAdd: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            pluralStringResource(R.plurals.admin_items_loaded, count, count),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FilledTonalButton(onClick = onAdd, shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(addLabel))
+        }
+    }
+}
+
+@Composable
+fun AdminSearchField(query: String, @StringRes label: Int, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        label = { Text(stringResource(label)) },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Default.Close, stringResource(R.string.search_clear))
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        isError = query.trim().length > 100,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+fun CatalogCard(
     title: String,
     subtitle: String?,
     image: String?,
@@ -1033,7 +382,7 @@ private fun CatalogCard(
 }
 
 @Composable
-private fun ReleaseCard(release: Release, onClick: (() -> Unit)? = null) = CatalogCard(
+fun ReleaseCard(release: Release, onClick: (() -> Unit)? = null) = CatalogCard(
     release.title,
     listOf(
         release.artists.joinToString(", ") { it.name },
@@ -1045,6 +394,47 @@ private fun ReleaseCard(release: Release, onClick: (() -> Unit)? = null) = Catal
     release.coverUrl,
     onClick = onClick
 )
+
+@Composable
+fun CatalogActionRow(busy: Boolean, edit: () -> Unit, delete: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = edit, enabled = !busy) { Text(stringResource(R.string.manage_edit)) }
+        TextButton(onClick = delete, enabled = !busy) { Text(stringResource(R.string.manage_delete)) }
+    }
+}
+
+@Composable
+fun AdminDeleteDialog(
+    title: String,
+    @StringRes message: Int,
+    error: AdminError?,
+    busy: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.manage_delete_title, title)) },
+        text = {
+            Column {
+                Text(stringResource(message))
+                error?.let {
+                    Text(stringResource(it.message()), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = onConfirm) {
+                Text(stringResource(R.string.manage_delete))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
 
 @Composable
 private fun FormPanel(title: Int, content: @Composable ColumnScope.() -> Unit) {
@@ -1062,7 +452,7 @@ private fun FormPanel(title: Int, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun AdminTextField(value: String, label: Int, busy: Boolean, limit: Int, onChange: (String) -> Unit) {
+fun AdminTextField(value: String, label: Int, busy: Boolean, limit: Int, onChange: (String) -> Unit) {
     OutlinedTextField(
         value, onChange, label = { Text(stringResource(label)) }, enabled = !busy,
         singleLine = true, shape = RoundedCornerShape(14.dp), isError = value.trim().length > limit,
@@ -1073,7 +463,7 @@ private fun AdminTextField(value: String, label: Int, busy: Boolean, limit: Int,
 }
 
 @Composable
-private fun FileSelection(file: AdminFile?, image: Boolean, busy: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+fun FileSelection(file: AdminFile?, image: Boolean, busy: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
     FormPanel(if (image) R.string.admin_image_optional else R.string.admin_audio_file) {
         if (image &&
             file != null
@@ -1134,7 +524,7 @@ private fun FileSelection(file: AdminFile?, image: Boolean, busy: Boolean, onPic
 }
 
 @Composable
-private fun SaveButton(busy: Boolean, onClick: () -> Unit) {
+fun SaveButton(busy: Boolean, onClick: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     Button(
@@ -1158,29 +548,85 @@ private fun SaveButton(busy: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Composable private fun MoreButton(loading: Boolean, onClick: () -> Unit) {
+@Composable fun MoreButton(loading: Boolean, onClick: () -> Unit) {
     OutlinedButton(onClick, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.search_load_more))
     }
 }
 
-@Composable private fun AdminLoading() {
+@Composable fun AdminLoading() {
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
-private fun AdminPage.title() = when (this) {
-    AdminPage.HOME -> R.string.admin_title_home
-    AdminPage.ARTISTS, AdminPage.ARTIST -> R.string.search_artists
-    AdminPage.GENRES -> R.string.admin_genres
-    AdminPage.RELEASES, AdminPage.RELEASE -> R.string.search_releases
-    AdminPage.NEW_ARTIST -> R.string.admin_add_artist
-    AdminPage.NEW_GENRE -> R.string.admin_add_genre
-    AdminPage.NEW_RELEASE -> R.string.admin_add_release
-    AdminPage.BATCH_UPLOAD -> R.string.admin_upload_song
-    AdminPage.REVIEW_UPLOADS -> R.string.admin_review_songs
+/** Song row for release ordering. Call it inside a `ReorderableItem` keyed `song:<id>`. */
+@Composable
+fun ReorderableCollectionItemScope.ReorderSongRow(
+    song: AdminSong,
+    position: Int,
+    previous: Uuid?,
+    next: Uuid?,
+    dragging: Boolean,
+    enabled: Boolean,
+    onMove: (Uuid, Uuid) -> Unit
+) {
+    val up = stringResource(R.string.admin_move_song_up)
+    val down = stringResource(R.string.admin_move_song_down)
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("release-song:${song.id}"),
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = if (dragging) 8.dp else 1.dp
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                position.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(song.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Box(
+                Modifier.size(48.dp).testTag("drag-song:${song.id}")
+                    .longPressDraggableHandle(enabled = enabled)
+                    .semantics {
+                        customActions = if (!enabled) {
+                            emptyList()
+                        } else {
+                            listOfNotNull(
+                                previous?.let {
+                                    CustomAccessibilityAction(up) {
+                                        onMove(song.id, it)
+                                        true
+                                    }
+                                },
+                                next?.let {
+                                    CustomAccessibilityAction(down) {
+                                        onMove(song.id, it)
+                                        true
+                                    }
+                                }
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.DragHandle,
+                    stringResource(R.string.admin_drag_song),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
-private fun ReleaseType.label() = when (this) {
+fun songKey(id: Uuid) = "song:$id"
+
+fun songId(key: Any): Uuid = Uuid.parse((key as String).removePrefix("song:"))
+
+fun ReleaseType.label() = when (this) {
     ReleaseType.ALBUM -> R.string.admin_album
     ReleaseType.SINGLE -> R.string.admin_single
     ReleaseType.EP -> R.string.admin_ep

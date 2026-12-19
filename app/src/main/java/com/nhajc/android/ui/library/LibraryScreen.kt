@@ -46,6 +46,7 @@ import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.nhajc.android.R
 import com.nhajc.android.data.model.ArtistSummary
+import com.nhajc.android.data.model.LibraryError
 import com.nhajc.android.data.model.LibrarySettings
 import com.nhajc.android.data.model.LibrarySort
 import com.nhajc.android.data.model.LibraryTab
@@ -62,6 +63,7 @@ import com.nhajc.android.ui.common.UserAvatarButton
 import com.nhajc.android.ui.common.ViewStyleButton
 import com.nhajc.android.ui.common.label
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
+import com.nhajc.android.ui.playlist.NewPlaylistDialog
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
@@ -404,6 +406,15 @@ private fun LibraryTab.label(): Int = when (this) {
     LibraryTab.ARTISTS -> R.string.artists
     LibraryTab.FAVORITES -> R.string.favorites
     LibraryTab.DOWNLOADS -> R.string.downloads
+}
+
+@StringRes
+fun LibraryError.message(): Int = when (this) {
+    LibraryError.INVALID_INPUT -> R.string.error_invalid_input
+    LibraryError.SESSION_ENDED -> R.string.error_session_ended
+    LibraryError.NETWORK -> R.string.error_network
+    LibraryError.INVALID_RESPONSE -> R.string.error_invalid_response
+    LibraryError.SERVER -> R.string.error_server
 }
 
 @Preview(name = "Library Light", uiMode = Configuration.UI_MODE_NIGHT_NO)

@@ -44,7 +44,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +63,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nhajc.android.R
 import com.nhajc.android.data.model.ArtistSummary
@@ -70,12 +76,51 @@ import com.nhajc.android.data.model.SearchItem
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.model.category
 import com.nhajc.android.ui.common.SongMenuButton
+import com.nhajc.android.ui.library.message
+import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import com.nhajc.android.ui.theme.NhajcTheme
+import kotlin.uuid.Uuid
 
-// Pure view: all data arrives as presentation models; no DTO, API or entity imports.
 @Composable
 fun SearchScreen(
-    model: SearchUiState,
+    onOpenArtist: (Uuid) -> Unit,
+    onOpenRelease: (Uuid) -> Unit,
+    onOpenPlaylist: (Uuid) -> Unit,
+    viewModel: SearchViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var songToAdd by remember { mutableStateOf<Song?>(null) }
+
+    val errorMessage = uiState.favoriteError?.let { stringResource(it.message()) }
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) {
+            snackbarHostState.showSnackbar(errorMessage)
+            viewModel.onFavoriteErrorShown()
+        }
+    }
+
+    SearchScreen(
+        uiState = uiState,
+        onQueryChange = viewModel::updateQuery,
+        onCategoryChange = viewModel::selectCategory,
+        onSubmit = viewModel::submit,
+        onRetry = viewModel::retry,
+        onLoadMore = viewModel::loadMore,
+        onSongClick = viewModel::play,
+        onArtistClick = { onOpenArtist(it.id) },
+        onReleaseClick = { onOpenRelease(it.id) },
+        onPlaylistClick = { onOpenPlaylist(it.id) },
+        onToggleFavorite = viewModel::toggleFavorite,
+        onAddToPlaylist = { songToAdd = it },
+        snackbarHostState = snackbarHostState
+    )
+    AddToPlaylistSheet(songToAdd, snackbarHostState) { songToAdd = null }
+}
+
+@Composable
+private fun SearchScreen(
+    uiState: SearchUiState,
     onQueryChange: (String) -> Unit,
     onCategoryChange: (ItemType?) -> Unit,
     onSubmit: () -> Unit,
@@ -85,7 +130,6 @@ fun SearchScreen(
     onArtistClick: (ArtistSummary) -> Unit = {},
     onReleaseClick: (Release) -> Unit = {},
     onPlaylistClick: (Playlist) -> Unit = {},
-    songActions: SearchSongActions = SearchSongActions(),
     onToggleFavorite: (Song) -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
@@ -103,13 +147,13 @@ fun SearchScreen(
                 fontWeight = FontWeight.Bold
             )
             OutlinedTextField(
-                value = model.query,
+                value = uiState.query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.search_placeholder)) },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
-                    if (model.query.isNotEmpty()) {
+                    if (uiState.query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Default.Close, stringResource(R.string.search_clear))
                         }
@@ -117,7 +161,7 @@ fun SearchScreen(
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(20.dp),
-                isError = model.query.trim().length > 100,
+                isError = uiState.query.trim().length > 100,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     keyboard?.hide()
@@ -130,8 +174,8 @@ fun SearchScreen(
             ) {
                 ItemType.entries.forEach { category ->
                     FilterChip(
-                        selected = category == model.category,
-                        onClick = { onCategoryChange(category.takeUnless { it == model.category }) },
+                        selected = category == uiState.category,
+                        onClick = { onCategoryChange(category.takeUnless { it == uiState.category }) },
                         label = { Text(category.label()) }
                     )
                 }
@@ -142,7 +186,7 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when {
-                    model.isLoading -> item {
+                    uiState.isLoading -> item {
                         Column(
                             Modifier.fillMaxWidth().padding(vertical = 56.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -156,28 +200,28 @@ fun SearchScreen(
                         }
                     }
 
-                    !model.hasSearched -> item { SearchWelcome() }
+                    !uiState.hasSearched -> item { SearchWelcome() }
 
                     else -> {
-                        if (model.items.isNotEmpty()) {
+                        if (uiState.items.isNotEmpty()) {
                             item {
                                 Text(
-                                    stringResource(R.string.search_results_title, model.query.trim()),
+                                    stringResource(R.string.search_results_title, uiState.query.trim()),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     pluralStringResource(
                                         R.plurals.search_results_loaded,
-                                        model.items.size,
-                                        model.items.size
+                                        uiState.items.size,
+                                        uiState.items.size
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.height(8.dp))
                             }
-                            items(model.items, key = { "${it.category}:${it.id}" }) { item ->
+                            items(uiState.items, key = { "${it.category}:${it.id}" }) { item ->
                                 SearchResultRow(
                                     item = item,
                                     onClick = {
@@ -192,7 +236,7 @@ fun SearchScreen(
                                         if (item is Song) {
                                             SongMenuButton(
                                                 isFavorite = item.isFavorited,
-                                                isFavoriteEnabled = item.id !in songActions.updating,
+                                                isFavoriteEnabled = item.id !in uiState.updatingFavorites,
                                                 onFavoriteClick = { onToggleFavorite(item) },
                                                 onAddToPlaylistClick = { onAddToPlaylist(item) }
                                             )
@@ -201,15 +245,15 @@ fun SearchScreen(
                                 )
                             }
                         }
-                        if (model.error != null) {
+                        if (uiState.error != null) {
                             item {
                                 SearchMessage(
                                     title = stringResource(R.string.search_failed),
-                                    description = stringResource(model.error.message()),
-                                    onRetry = if (model.error == SearchError.INVALID_QUERY) null else onRetry
+                                    description = stringResource(uiState.error.message()),
+                                    onRetry = if (uiState.error == SearchError.INVALID_QUERY) null else onRetry
                                 )
                             }
-                        } else if (model.items.isEmpty()) {
+                        } else if (uiState.items.isEmpty()) {
                             item {
                                 SearchMessage(
                                     stringResource(R.string.search_empty_title),
@@ -217,10 +261,10 @@ fun SearchScreen(
                                 )
                             }
                         }
-                        if (model.hasNext && model.error == null) {
+                        if (uiState.hasNext && uiState.error == null) {
                             item {
                                 Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
-                                    if (model.isLoadingMore) {
+                                    if (uiState.isLoadingMore) {
                                         CircularProgressIndicator(Modifier.size(28.dp))
                                     } else {
                                         OutlinedButton(onClick = onLoadMore) {

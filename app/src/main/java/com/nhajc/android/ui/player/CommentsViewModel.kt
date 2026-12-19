@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class CommentsViewModel @Inject constructor(private val repository: CommentRepository, users: UserRepository) :
     ViewModel() {
-    private val mutable = MutableStateFlow(CommentsUiState())
-    val state = mutable.asStateFlow()
+    private val state = MutableStateFlow(CommentsUiState())
+    val uiState = state.asStateFlow()
     private var loading: Job? = null
     private var posting: Job? = null
     private var retryAction: (() -> Unit)? = null
@@ -30,7 +30,7 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
     init {
         viewModelScope.launch {
             users.user.collect { user ->
-                mutable.update { it.copy(actorId = user?.id, isAdmin = user?.role == UserRole.ADMIN) }
+                state.update { it.copy(actorId = user?.id, isAdmin = user?.role == UserRole.ADMIN) }
             }
         }
     }
@@ -42,12 +42,12 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
         posting?.cancel()
         retryAction = null
         val current = state.value
-        mutable.value = CommentsUiState(songId = id, actorId = current.actorId, isAdmin = current.isAdmin)
+        state.value = CommentsUiState(songId = id, actorId = current.actorId, isAdmin = current.isAdmin)
         load()
     }
 
     fun draft(value: String) {
-        mutable.update { it.copy(draft = value, error = null) }
+        state.update { it.copy(draft = value, error = null) }
     }
 
     fun retry() {
@@ -55,25 +55,25 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
     }
 
     fun reply(item: Comment?) {
-        if (!state.value.busy) mutable.update { it.copy(replyTo = item, error = null) }
+        if (!state.value.busy) state.update { it.copy(replyTo = item, error = null) }
     }
 
     fun askDelete(item: Comment?) {
-        if (!state.value.busy) mutable.update { it.copy(deletion = item, error = null) }
+        if (!state.value.busy) state.update { it.copy(deletion = item, error = null) }
     }
 
     fun load() {
         val snapshot = state.value
         val id = snapshot.songId ?: return
         if (snapshot.loading || (snapshot.page >= 0 && !snapshot.hasNext)) return
-        mutable.update { it.copy(loading = true, error = null) }
+        state.update { it.copy(loading = true, error = null) }
         loading = viewModelScope.launch {
             try {
                 val page = snapshot.page + 1
                 val result = repository.comments(id, page)
                 if (state.value.songId == id) {
                     val threads = result.content.map { CommentThread(it) }
-                    mutable.update {
+                    state.update {
                         it.copy(
                             items = (it.items + threads).distinctBy { thread -> thread.comment.id },
                             page = page,
@@ -88,10 +88,10 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
                     id
                 ) {
                     retryAction = ::load
-                    mutable.update { it.copy(error = error.commentError()) }
+                    state.update { it.copy(error = error.commentError()) }
                 }
             } finally {
-                if (state.value.songId == id) mutable.update { it.copy(loading = false) }
+                if (state.value.songId == id) state.update { it.copy(loading = false) }
             }
         }
     }
@@ -126,7 +126,7 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
                     snapshot.songId
                 ) {
                     retryAction = { replies(id) }
-                    mutable.update { it.copy(error = error.commentError()) }
+                    state.update { it.copy(error = error.commentError()) }
                 }
             } finally {
                 if (state.value.songId == snapshot.songId) edit(id) { it.copy(loadingReplies = false) }
@@ -138,13 +138,13 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
         val snapshot = state.value
         val id = snapshot.songId ?: return
         if (snapshot.busy || snapshot.draft.trim().length !in 1..2000) return
-        mutable.update { it.copy(busy = true, error = null) }
+        state.update { it.copy(busy = true, error = null) }
         posting = viewModelScope.launch {
             try {
                 val result = repository.post(id, snapshot.replyTo?.id, snapshot.draft)
                 if (state.value.songId != id) return@launch
                 if (result.parentId == null) {
-                    mutable.update { it.copy(items = listOf(CommentThread(result)) + it.items) }
+                    state.update { it.copy(items = listOf(CommentThread(result)) + it.items) }
                 } else {
                     edit(result.parentId) {
                         it.copy(
@@ -153,7 +153,7 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
                         )
                     }
                 }
-                mutable.update { it.copy(draft = "", replyTo = null) }
+                state.update { it.copy(draft = "", replyTo = null) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -161,10 +161,10 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
                     id
                 ) {
                     retryAction = ::send
-                    mutable.update { it.copy(error = error.commentError()) }
+                    state.update { it.copy(error = error.commentError()) }
                 }
             } finally {
-                if (state.value.songId == id) mutable.update { it.copy(busy = false) }
+                if (state.value.songId == id) state.update { it.copy(busy = false) }
             }
         }
     }
@@ -173,13 +173,13 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
         val snapshot = state.value
         val item = snapshot.deletion ?: return
         if (snapshot.busy) return
-        mutable.update { it.copy(busy = true, error = null) }
+        state.update { it.copy(busy = true, error = null) }
         posting = viewModelScope.launch {
             try {
                 repository.delete(item.id)
                 if (state.value.songId != snapshot.songId) return@launch
                 if (item.parentId == null) {
-                    mutable.update {
+                    state.update {
                         it.copy(
                             items = it.items.filterNot { thread -> thread.comment.id == item.id },
                             replyTo = it.replyTo?.takeUnless { c -> c.id == item.id }
@@ -193,7 +193,7 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
                         )
                     }
                 }
-                mutable.update { it.copy(deletion = null) }
+                state.update { it.copy(deletion = null) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -201,16 +201,16 @@ class CommentsViewModel @Inject constructor(private val repository: CommentRepos
                     snapshot.songId
                 ) {
                     retryAction = ::delete
-                    mutable.update { it.copy(error = error.commentError()) }
+                    state.update { it.copy(error = error.commentError()) }
                 }
             } finally {
-                if (state.value.songId == snapshot.songId) mutable.update { it.copy(busy = false) }
+                if (state.value.songId == snapshot.songId) state.update { it.copy(busy = false) }
             }
         }
     }
 
     private fun edit(id: Uuid, change: (CommentThread) -> CommentThread) {
-        mutable.update { current ->
+        state.update { current ->
             val items = current.items.map { thread ->
                 if (thread.comment.id == id) change(thread) else thread
             }

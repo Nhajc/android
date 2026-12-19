@@ -87,7 +87,7 @@ fun NhajcApp(uiState: MainActivityUiState) {
                 val application = LocalContext.current.applicationContext as NhajcApplication
 
                 CompositionLocalProvider(LocalOfflineArtwork provides application.offlineArtwork) {
-                    MainNavigation(application.searchRepository)
+                    MainNavigation()
                 }
             } else {
                 AuthNavigation()

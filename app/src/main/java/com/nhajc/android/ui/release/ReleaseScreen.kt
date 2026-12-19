@@ -1,6 +1,7 @@
 package com.nhajc.android.ui.release
 
 import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nhajc.android.R
 import com.nhajc.android.data.model.ArtistSummary
 import com.nhajc.android.data.model.Release
+import com.nhajc.android.data.model.ReleaseError
 import com.nhajc.android.data.model.ReleaseType
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.ui.common.ArtistLine
@@ -311,6 +313,15 @@ private fun ReleaseMenuButton(
             }
         }
     }
+}
+
+@StringRes
+private fun ReleaseError.message(): Int = when (this) {
+    ReleaseError.NOT_FOUND -> R.string.error_not_found
+    ReleaseError.SESSION_ENDED -> R.string.error_session_ended
+    ReleaseError.NETWORK -> R.string.error_network
+    ReleaseError.INVALID_RESPONSE -> R.string.error_invalid_response
+    ReleaseError.SERVER -> R.string.error_server
 }
 
 @Preview(name = "Release Light", uiMode = Configuration.UI_MODE_NIGHT_NO)
