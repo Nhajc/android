@@ -32,12 +32,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.nhajc.android.R
-import com.nhajc.android.data.model.CommentItem
+import com.nhajc.android.data.model.Comment
 import com.nhajc.android.ui.common.CoverImage
-import com.nhajc.android.ui.common.message
 
 @Composable
-internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltViewModel()) {
+fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     DisposableEffect(player) {
         viewModel.bindSong(player.currentMediaItem?.mediaId)
@@ -94,14 +93,15 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
                 }
             }
             if (state.items.isEmpty() && !state.loading) item { Text(stringResource(R.string.comments_empty)) }
-            items(state.items, key = { it.id.toString() }) { comment ->
+            items(state.items, key = { it.comment.id.toString() }) { thread ->
+                val comment = thread.comment
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         CommentContent(comment)
                         Row {
-                            if (comment.replyCount > 0 && !comment.repliesLoaded) {
+                            if (comment.replyCount > 0 && !thread.repliesLoaded) {
                                 TextButton(
-                                    enabled = !comment.loadingReplies,
+                                    enabled = !thread.loadingReplies,
                                     onClick = { viewModel.replies(comment.id) }
                                 ) {
                                     Text(stringResource(R.string.comments_replies))
@@ -114,7 +114,7 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
                                 DeleteCommentButton(!state.busy) { viewModel.askDelete(comment) }
                             }
                         }
-                        comment.replies.forEach { reply ->
+                        thread.replies.forEach { reply ->
                             Column(Modifier.padding(start = 20.dp, top = 8.dp)) {
                                 CommentContent(reply) {
                                     if (state.actorId == reply.user.id || state.isAdmin) {
@@ -123,15 +123,15 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
                                 }
                             }
                         }
-                        if (comment.hasMoreReplies) {
+                        if (thread.hasMoreReplies) {
                             TextButton(
-                                enabled = !comment.loadingReplies,
+                                enabled = !thread.loadingReplies,
                                 onClick = {
                                     viewModel.replies(comment.id)
                                 }
                             ) { Text(stringResource(R.string.search_load_more)) }
                         }
-                        if (comment.loadingReplies) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (thread.loadingReplies) LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -172,7 +172,7 @@ internal fun CommentsRoute(player: Player, viewModel: CommentsViewModel = hiltVi
 }
 
 @Composable
-private fun CommentContent(item: CommentItem, trailingContent: @Composable () -> Unit = {}) {
+private fun CommentContent(item: Comment, trailingContent: @Composable () -> Unit = {}) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CoverImage(item.user.avatarUrl, Icons.Outlined.Person, Modifier.size(32.dp))
         Column(Modifier.weight(1f)) {

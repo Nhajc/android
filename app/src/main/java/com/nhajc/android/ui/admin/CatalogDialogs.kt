@@ -19,11 +19,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nhajc.android.R
-import com.nhajc.android.data.model.AdminUiState
-import com.nhajc.android.data.model.CatalogDeletion
 
 @Composable
-internal fun CatalogActionRow(busy: Boolean, edit: () -> Unit, delete: () -> Unit) {
+fun CatalogActionRow(busy: Boolean, edit: () -> Unit, delete: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = edit, enabled = !busy) { Text(stringResource(R.string.manage_edit)) }
         TextButton(onClick = delete, enabled = !busy) { Text(stringResource(R.string.manage_delete)) }
@@ -31,7 +29,7 @@ internal fun CatalogActionRow(busy: Boolean, edit: () -> Unit, delete: () -> Uni
 }
 
 @Composable
-internal fun CatalogDialogs(state: AdminUiState, onEvent: (AdminEvent) -> Unit) {
+fun CatalogDialogs(state: AdminUiState, onEvent: (AdminEvent) -> Unit) {
     state.editingSong?.let { song ->
         AlertDialog(
             onDismissRequest = { if (!state.busy) onEvent(AdminEvent.EditSong(null)) },

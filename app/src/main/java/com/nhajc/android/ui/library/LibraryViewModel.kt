@@ -3,20 +3,18 @@ package com.nhajc.android.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
-import androidx.paging.cachedIn
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.ArtistSort
 import com.nhajc.android.data.model.ArtistSummary
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.model.LibrarySort
 import com.nhajc.android.data.model.LibraryTab
 import com.nhajc.android.data.model.LibraryView
 import com.nhajc.android.data.model.Playlist
+import com.nhajc.android.data.model.PlaylistException
 import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.data.repository.PlaylistRepository
-import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.data.repository.UserRepository
 import com.nhajc.android.playback.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -39,14 +38,13 @@ import kotlinx.coroutines.launch
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val playlistRepository: PlaylistRepository,
-    private val settingsRepository: SettingsRepository,
     private val playbackController: PlaybackController,
     downloadRepository: DownloadRepository,
     userRepository: UserRepository
 ) : ViewModel() {
     private val state = MutableStateFlow(LibraryUiState())
 
-    private val settings = settingsRepository.librarySettings
+    private val settings = libraryRepository.librarySettings
 
     private val query = state.map { it.query }.distinctUntilChanged()
 
@@ -59,31 +57,43 @@ class LibraryViewModel @Inject constructor(
         current.copy(settings = settings, user = user, downloadProgress = downloadProgress)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
+    private fun sortFor(tab: LibraryTab) = settings.filter { it.tab == tab }.map { it.sort }.distinctUntilChanged()
+
     val releases: Flow<PagingData<Release>> =
-        combine(query, settings.map { it.releaseSort }.distinctUntilChanged(), ::Pair)
+        combine(query, sortFor(LibraryTab.RELEASES), ::Pair)
             .flatMapLatest { (query, sort) -> libraryRepository.releases(query, sort) }
-            .cachedIn(viewModelScope)
 
     val playlists: Flow<PagingData<Playlist>> =
-        combine(query, settings.map { it.playlistSort }.distinctUntilChanged(), ::Pair)
+        combine(query, sortFor(LibraryTab.PLAYLISTS), ::Pair)
             .flatMapLatest { (query, sort) -> libraryRepository.playlists(query, sort) }
-            .cachedIn(viewModelScope)
 
     val artists: Flow<PagingData<ArtistSummary>> =
-        combine(query, settings.map { it.artistSort }.distinctUntilChanged(), ::Pair)
+        combine(query, sortFor(LibraryTab.ARTISTS), ::Pair)
             .flatMapLatest { (query, sort) -> libraryRepository.artists(query, sort) }
-            .cachedIn(viewModelScope)
 
     val favorites: Flow<PagingData<Song>> =
-        combine(query, settings.map { it.favoriteSort }.distinctUntilChanged(), ::Pair)
+        combine(query, sortFor(LibraryTab.FAVORITES), ::Pair)
             .flatMapLatest { (query, sort) -> libraryRepository.songs(query, sort) }
-            .cachedIn(viewModelScope)
+
+    val downloads: Flow<PagingData<Song>> =
+        combine(query, sortFor(LibraryTab.DOWNLOADS), ::Pair)
+            .flatMapLatest { (query, sort) -> libraryRepository.downloads(query, sort) }
 
     fun onFavoriteClick(index: Int) {
         val current = uiState.value
 
         viewModelScope.launch {
-            val songs = libraryRepository.favoriteList(current.query, current.settings.favoriteSort)
+            val songs = libraryRepository.favoriteList(current.query, current.settings.sort)
+
+            playbackController.play(songs, index)
+        }
+    }
+
+    fun onDownloadClick(index: Int) {
+        val current = uiState.value
+
+        viewModelScope.launch {
+            val songs = libraryRepository.downloadList(current.query, current.settings.sort)
 
             playbackController.play(songs, index)
         }
@@ -93,29 +103,19 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 libraryRepository.setFavorite(song, !song.isFavorited)
-            } catch (exception: AppException) {
+            } catch (exception: LibraryException) {
                 state.update { it.copy(error = exception.error) }
             }
         }
     }
 
     fun onTabSelect(tab: LibraryTab) {
-        viewModelScope.launch { settingsRepository.setLibraryTab(tab) }
+        viewModelScope.launch { libraryRepository.setLibraryTab(tab) }
     }
 
     fun onSortChange(sort: LibrarySort) {
-        viewModelScope.launch {
-            when (uiState.value.settings.tab) {
-                LibraryTab.RELEASES -> settingsRepository.setReleaseSort(sort)
-                LibraryTab.PLAYLISTS -> settingsRepository.setPlaylistSort(sort)
-                LibraryTab.FAVORITES -> settingsRepository.setFavoriteSort(sort)
-                LibraryTab.ARTISTS -> Unit
-            }
-        }
-    }
-
-    fun onArtistSortChange(sort: ArtistSort) {
-        viewModelScope.launch { settingsRepository.setArtistSort(sort) }
+        val tab = uiState.value.settings.tab
+        viewModelScope.launch { libraryRepository.setLibrarySort(tab, sort) }
     }
 
     fun onViewChange() {
@@ -123,7 +123,7 @@ class LibraryViewModel @Inject constructor(
         val settings = uiState.value.settings
         val next = views[(settings.view.ordinal + 1) % views.size]
 
-        viewModelScope.launch { settingsRepository.setLibraryView(settings.tab, next) }
+        viewModelScope.launch { libraryRepository.setLibraryView(settings.tab, next) }
     }
 
     fun onSearchOpen() {
@@ -148,7 +148,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 libraryRepository.sync()
-            } catch (exception: AppException) {
+            } catch (exception: LibraryException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
                 state.update { it.copy(isRefreshing = false) }
@@ -183,7 +183,7 @@ class LibraryViewModel @Inject constructor(
             try {
                 playlistRepository.create(title)
                 state.update { it.copy(isNewPlaylistOpen = false) }
-            } catch (exception: AppException) {
+            } catch (exception: PlaylistException) {
                 state.update { it.copy(newPlaylistError = exception.error) }
             } finally {
                 state.update { it.copy(isCreatingPlaylist = false) }

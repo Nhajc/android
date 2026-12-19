@@ -2,8 +2,8 @@ package com.nhajc.android.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.LibraryError
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.playback.PlaybackController
@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class SearchSongActions(val updating: Set<Uuid> = emptySet(), val error: AppError? = null)
+data class SearchSongActions(val updating: Set<Uuid> = emptySet(), val error: LibraryError? = null)
 
 @HiltViewModel
 class SearchPlaybackViewModel @Inject constructor(
@@ -39,7 +39,7 @@ class SearchPlaybackViewModel @Inject constructor(
             try {
                 libraryRepository.setFavorite(song, favorite)
                 onChanged(song.id, if (favorite) Clock.System.now() else null)
-            } catch (exception: AppException) {
+            } catch (exception: LibraryException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
                 state.update { it.copy(updating = it.updating - song.id) }

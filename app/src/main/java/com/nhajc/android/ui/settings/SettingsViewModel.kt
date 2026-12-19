@@ -4,9 +4,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.data.model.ThemeMode
+import com.nhajc.android.data.model.UserException
 import com.nhajc.android.data.repository.SettingsRepository
 import com.nhajc.android.data.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,7 +47,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 userRepository.refreshUser()
-            } catch (exception: AppException) {
+            } catch (exception: UserException) {
                 Log.w(TAG, "Refreshing the user failed", exception)
             }
         }
@@ -95,7 +95,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 userRepository.updateAvatar(uri)
-            } catch (exception: AppException) {
+            } catch (exception: UserException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
                 state.update { it.copy(isUpdatingAvatar = false) }

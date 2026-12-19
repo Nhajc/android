@@ -4,20 +4,6 @@ import android.net.Uri
 import kotlin.uuid.Uuid
 import kotlinx.datetime.LocalDate
 
-enum class AdminPage {
-    HOME,
-    ARTISTS,
-    ARTIST,
-    GENRES,
-    RELEASES,
-    NEW_ARTIST,
-    NEW_GENRE,
-    NEW_RELEASE,
-    RELEASE,
-    BATCH_UPLOAD,
-    REVIEW_UPLOADS
-}
-
 enum class AdminError {
     INVALID_INPUT,
     INVALID_DATE,
@@ -30,7 +16,7 @@ enum class AdminError {
     AUDIO_TOO_LARGE,
     FILE_UNAVAILABLE,
     NETWORK,
-    UNAUTHORIZED,
+    SESSION_ENDED,
     FORBIDDEN,
     NOT_FOUND,
     CONFLICT,
@@ -38,6 +24,7 @@ enum class AdminError {
     UNSUPPORTED_AUDIO,
     BUSY,
     UNAVAILABLE,
+    INVALID_RESPONSE,
     SERVER,
     ORDER_CHANGED,
     ARTIST_IN_USE
@@ -47,19 +34,7 @@ class AdminException(val error: AdminError, cause: Throwable? = null) : Exceptio
 
 data class AdminFile(val uri: Uri, val name: String, val size: Long?, val mimeType: String)
 
-data class AdminArtist(val id: Uuid, val name: String, val avatarUrl: String?)
-
 data class AdminGenre(val id: Uuid, val name: String)
-
-data class AdminRelease(
-    val id: Uuid,
-    val title: String,
-    val coverUrl: String?,
-    val type: ReleaseType,
-    val date: String,
-    val artists: List<String>,
-    val songCount: Int
-)
 
 data class AdminSong(
     val title: String,
@@ -67,77 +42,20 @@ data class AdminSong(
     val durationSeconds: Int,
     val id: Uuid,
     val description: String? = null,
-    val artists: List<AdminArtist> = emptyList()
+    val artists: List<ArtistSummary> = emptyList()
 )
 
-data class AdminReleaseDetail(
-    val release: AdminRelease,
-    val songs: List<AdminSong>,
-    val artistCredits: List<AdminArtist> = emptyList(),
-    val genreIds: Set<Uuid> = emptySet()
-)
-
-data class AdminArtistDetail(val artist: AdminArtist, val releases: List<AdminRelease>)
-
-data class AdminList<T>(val items: List<T>, val page: Int, val hasNext: Boolean)
+data class AdminReleaseDetail(val release: Release, val songs: List<AdminSong>, val genreIds: Set<Uuid> = emptySet())
 
 data class ArtistDraft(val name: String = "", val image: AdminFile? = null)
-
-data class CatalogDeletion(val kind: String, val id: Uuid, val title: String)
 
 data class ReleaseDraft(
     val title: String = "",
     val type: ReleaseType = ReleaseType.ALBUM,
     val date: String = "",
-    val artists: List<AdminArtist> = emptyList(),
+    val artists: List<ArtistSummary> = emptyList(),
     val genreIds: Set<Uuid> = emptySet(),
     val image: AdminFile? = null
-)
-
-data class AdminUiState(
-    val editingArtist: Uuid? = null,
-    val editingRelease: Uuid? = null,
-    val editingGenre: Uuid? = null,
-    val editingSong: AdminSong? = null,
-    val songTitle: String = "",
-    val songDescription: String = "",
-    val songArtists: List<AdminArtist> = emptyList(),
-    val deletion: CatalogDeletion? = null,
-    val genreQuery: String = "",
-    val checkingAccess: Boolean = true,
-    val isAdmin: Boolean = false,
-    val page: AdminPage = AdminPage.HOME,
-    val query: String = "",
-    val artists: List<AdminArtist> = emptyList(),
-    val releases: List<AdminRelease> = emptyList(),
-    val listPage: Int = 0,
-    val hasNext: Boolean = false,
-    val loading: Boolean = false,
-    val genres: List<AdminGenre> = emptyList(),
-    val genrePage: Int = -1,
-    val moreGenres: Boolean = false,
-    val loadingGenres: Boolean = false,
-    val pickerQuery: String = "",
-    val pickerArtists: List<AdminArtist> = emptyList(),
-    val pickerPage: Int = 0,
-    val morePickerArtists: Boolean = false,
-    val loadingPicker: Boolean = false,
-    val artist: AdminArtistDetail? = null,
-    val release: AdminReleaseDetail? = null,
-    val artistDraft: ArtistDraft = ArtistDraft(),
-    val genreName: String = "",
-    val releaseDraft: ReleaseDraft = ReleaseDraft(),
-    val busy: Boolean = false,
-    val uploadProgress: Float? = null,
-    val processingAudio: Boolean = false,
-    val error: AdminError? = null,
-    val saved: Boolean = false,
-    val uploadQueue: List<UploadQueueItem> = emptyList(),
-    val queueRunning: Boolean = false,
-    val songOrder: List<Uuid>? = null,
-    val reviewOrder: List<Uuid> = emptyList(),
-    val editingUpload: Uuid? = null,
-    val confirmDiscard: Boolean = false
 )
 
 enum class UploadStatus { WAITING, UPLOADING, PROCESSING, DONE, FAILED }
@@ -152,7 +70,7 @@ data class UploadQueueItem(
     val uploadedId: Uuid? = null,
     val durationSeconds: Int? = null,
     val description: String = "",
-    val artists: List<AdminArtist> = emptyList()
+    val artists: List<ArtistSummary> = emptyList()
 )
 
 object AdminValidation {

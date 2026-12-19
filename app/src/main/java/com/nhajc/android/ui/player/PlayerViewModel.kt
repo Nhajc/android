@@ -3,7 +3,7 @@ package com.nhajc.android.ui.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
-import com.nhajc.android.data.model.AppException
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
 import com.nhajc.android.playback.PlaybackController
@@ -67,7 +67,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 libraryRepository.setFavorite(song, !song.isFavorited)
-            } catch (exception: AppException) {
+            } catch (exception: LibraryException) {
                 state.update { it.copy(error = exception.error) }
             } finally {
                 state.update { it.copy(isUpdatingFavorite = false) }

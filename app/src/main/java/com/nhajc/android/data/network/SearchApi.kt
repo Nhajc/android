@@ -1,10 +1,10 @@
 package com.nhajc.android.data.network
 
+import com.nhajc.android.data.model.Slice
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
 import com.nhajc.android.data.network.model.GenreResponse
 import com.nhajc.android.data.network.model.PlaylistSummaryResponse
 import com.nhajc.android.data.network.model.ReleaseSummaryResponse
-import com.nhajc.android.data.network.model.Slice
 import com.nhajc.android.data.network.model.SongResponse
 import com.nhajc.android.data.network.model.TypedItemResponse
 import retrofit2.http.GET

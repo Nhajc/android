@@ -14,45 +14,46 @@ data class MusicRegion(
     val north: Double
 )
 
-data class MusicRegionStatus(val code: String, val intensity: Int, val dataStatus: String)
+data class MusicMapRegionStatus(val code: String, val intensity: Int)
 
-data class MusicMapOverview(
-    val version: String,
-    val snapshotId: String?,
-    val asOf: Instant?,
-    val period: Int,
-    val stale: Boolean,
-    val regions: List<MusicRegionStatus>
-)
+data class MusicMapOverview(val snapshotId: String?, val stale: Boolean, val regions: List<MusicMapRegionStatus>)
 
-data class MusicArtistLink(val linkId: Uuid, val artist: ArtistSummary, val kind: String, val note: String)
+data class MusicMapArtistLink(val linkId: Uuid, val artist: ArtistSummary, val kind: String, val note: String)
 
-data class MusicPlaylist(val id: Uuid, val title: String, val coverUrl: String?, val owner: String)
+data class MusicMapPlaylist(val id: Uuid, val title: String, val coverUrl: String?, val owner: String)
 
 data class MusicMapDetail(
-    val region: MusicRegion,
-    val snapshotId: String?,
+    val regionName: String,
     val asOf: Instant?,
-    val period: Int,
     val stale: Boolean,
-    val dataStatus: String,
-    val intensity: Int,
     val songs: List<Song>,
-    val artists: List<MusicArtistLink>,
-    val playlists: List<MusicPlaylist>
+    val artists: List<MusicMapArtistLink>,
+    val playlists: List<MusicMapPlaylist>
 )
 
-data class MusicMapPreferences(
-    val actor: String,
+data class MusicMapSettings(
     val enabled: Boolean = false,
-    val epoch: String? = null,
-    val confirmationId: String? = null,
+    val epoch: Uuid? = null,
+    val confirmationId: Uuid? = null,
     val regionCode: String? = null,
     val confirmedAt: Instant? = null,
     val expiresAt: Instant? = null
 ) {
-    fun usable(now: Instant) = enabled && epoch != null && confirmationId != null &&
+    fun canContributeAt(now: Instant) = enabled && epoch != null && confirmationId != null &&
         confirmedAt != null && expiresAt != null && now >= confirmedAt && now < expiresAt
 }
 
-data class MusicMapCandidate(val id: Uuid, val title: String, val imageUrl: String?)
+data class MusicMapAssignmentCandidate(val id: Uuid, val title: String)
+
+enum class MusicMapError {
+    INVALID_INPUT,
+    FORBIDDEN,
+    NOT_FOUND,
+    CONFLICT,
+    SESSION_ENDED,
+    NETWORK,
+    INVALID_RESPONSE,
+    SERVER
+}
+
+class MusicMapException(val error: MusicMapError, cause: Throwable? = null) : Exception(error.name, cause)

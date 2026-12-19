@@ -27,8 +27,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nhajc.android.R
+import com.nhajc.android.data.model.MusicMapRegionStatus
 import com.nhajc.android.data.model.MusicRegion
-import com.nhajc.android.data.model.MusicRegionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -56,9 +56,9 @@ import org.maplibre.android.style.sources.GeoJsonSource
 private val MAP_COLORS = arrayOf("#52617A", "#397BAB", "#219DAB", "#20C39B", "#F1CC65")
 
 @Composable
-internal fun VietnamMap(
+fun VietnamMap(
     regions: List<MusicRegion>,
-    statuses: List<MusicRegionStatus>,
+    statuses: List<MusicMapRegionStatus>,
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -236,13 +236,13 @@ internal fun VietnamMap(
     }
     LaunchedEffect(ready, statuses) {
         if (!ready) return@LaunchedEffect
-        val levels = statuses.associate { it.code to it.intensity.coerceIn(0, 4) }
         val updated = withContext(Dispatchers.Default) {
+            val intensityByRegion = statuses.associate { it.code to it.intensity.coerceIn(0, 4) }
             val root = JSONObject(requireNotNull(geo))
             val features = root.getJSONArray("features")
             for (i in 0 until features.length()) {
                 val p = features.getJSONObject(i).getJSONObject("properties")
-                p.put("intensity", levels[p.getString("code")] ?: 0)
+                p.put("intensity", intensityByRegion[p.getString("code")] ?: 0)
             }
             root.toString()
         }

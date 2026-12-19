@@ -2,10 +2,11 @@ package com.nhajc.android.ui.search
 
 import com.nhajc.android.data.model.ItemType
 import com.nhajc.android.data.model.SearchError
-import com.nhajc.android.data.model.SearchItemViewModel
-import com.nhajc.android.data.model.SearchViewModel
+import com.nhajc.android.data.model.SearchException
+import com.nhajc.android.data.model.SearchItem
+import com.nhajc.android.data.model.Song
+import com.nhajc.android.data.model.category
 import com.nhajc.android.data.repository.SearchRepository
-import com.nhajc.android.data.repository.SearchRepositoryException
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-// A plain state holder, not an AndroidX ViewModel. The view-model itself is a data class.
 class SearchController(
     private val repository: SearchRepository,
     private val scope: CoroutineScope,
@@ -27,7 +27,7 @@ class SearchController(
     private val debounceMillis: Long = 350
 ) {
     private val mutableModel = MutableStateFlow(
-        SearchViewModel(query = query, category = category)
+        SearchUiState(query = query, category = category)
     )
     val model = mutableModel.asStateFlow()
     private var searchJob: Job? = null
@@ -39,10 +39,9 @@ class SearchController(
         mutableModel.value = current.copy(items = current.items.map { it.withUpdatedFavorite() })
     }
 
-    private fun SearchItemViewModel.withUpdatedFavorite(): SearchItemViewModel {
-        val current = song ?: return this
-        if (current.id !in favoriteUpdates) return this
-        return copy(song = current.copy(favoritedAt = favoriteUpdates[current.id]))
+    private fun SearchItem.withUpdatedFavorite(): SearchItem {
+        if (this !is Song || id !in favoriteUpdates) return this
+        return copy(favoritedAt = favoriteUpdates[id])
     }
 
     fun updateQuery(query: String) {
@@ -84,8 +83,7 @@ class SearchController(
                 val result = repository.search(query, snapshot.category)
                 currentCoroutineContext().ensureActive()
                 mutableModel.value = model.value.copy(
-                    items = result.items.map { it.withUpdatedFavorite() },
-                    page = result.page,
+                    items = result.content.map { it.withUpdatedFavorite() },
                     hasNext = result.hasNext,
                     isLoading = false,
                     error = null
@@ -94,7 +92,7 @@ class SearchController(
                 throw exception
             } catch (exception: Exception) {
                 currentCoroutineContext().ensureActive()
-                mutableModel.value = model.value.copy(isLoading = false, error = exception.reason())
+                mutableModel.value = model.value.copy(isLoading = false, error = exception.searchError())
             }
         }
     }
@@ -105,12 +103,13 @@ class SearchController(
         mutableModel.value = snapshot.copy(isLoadingMore = true, error = null)
         searchJob = scope.launch {
             try {
-                val result = repository.search(snapshot.query.trim(), snapshot.category, snapshot.page + 1)
+                val page = snapshot.page + 1
+                val result = repository.search(snapshot.query.trim(), snapshot.category, page)
                 currentCoroutineContext().ensureActive()
                 mutableModel.value = model.value.copy(
-                    items = (model.value.items + result.items.map { it.withUpdatedFavorite() })
+                    items = (model.value.items + result.content.map { it.withUpdatedFavorite() })
                         .distinctBy { it.category to it.id },
-                    page = result.page,
+                    page = page,
                     hasNext = result.hasNext,
                     isLoadingMore = false,
                     error = null
@@ -119,10 +118,10 @@ class SearchController(
                 throw exception
             } catch (exception: Exception) {
                 currentCoroutineContext().ensureActive()
-                mutableModel.value = model.value.copy(isLoadingMore = false, error = exception.reason())
+                mutableModel.value = model.value.copy(isLoadingMore = false, error = exception.searchError())
             }
         }
     }
 }
 
-private fun Exception.reason(): SearchError = (this as? SearchRepositoryException)?.reason ?: SearchError.UNKNOWN
+private fun Exception.searchError(): SearchError = (this as? SearchException)?.error ?: SearchError.UNKNOWN

@@ -2,11 +2,10 @@ package com.nhajc.android.data.repository
 
 import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.datastore.SessionDataStore
+import com.nhajc.android.data.database.model.asModel
 import com.nhajc.android.data.model.Artist
 import com.nhajc.android.data.model.ArtistError
 import com.nhajc.android.data.model.ArtistException
-import com.nhajc.android.data.model.ArtistRelease
 import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
@@ -24,7 +23,7 @@ class ArtistRepository @Inject constructor(
     private val catalog: CatalogApi,
     private val libraryApi: LibraryApi,
     private val database: AppDatabase,
-    private val session: SessionDataStore
+    private val session: AccountSession
 ) {
     private val artistDao = database.artistDao()
     private val releaseDao = database.releaseDao()
@@ -36,25 +35,14 @@ class ArtistRepository @Inject constructor(
                 it.name,
                 it.avatarUrl,
                 it.followedAt != null,
-                releases.map { row ->
-                    val release = row.info
-                    ArtistRelease(
-                        release.id,
-                        release.title,
-                        release.coverUrl,
-                        release.releaseType,
-                        release.releaseDate,
-                        release.songCount
-                    )
-                }
+                releases.map { it.asModel() }
             )
         }
     }
 
     suspend fun refresh(id: Uuid) {
         session.accountMutex.withLock {
-            if (session.user.first() == null) throw ArtistException(ArtistError.SESSION_ENDED)
-            if (session.tokens.first() == null) throw ArtistException(ArtistError.SESSION_ENDED)
+            if (session.activeAccountId.first() == null) throw ArtistException(ArtistError.SESSION_ENDED)
             val response = call { catalog.getArtist(id) }
             database.withWriteTransaction {
                 val summary =
@@ -79,6 +67,7 @@ class ArtistRepository @Inject constructor(
 
     suspend fun setFollowed(artist: Artist, followed: Boolean) {
         session.accountMutex.withLock {
+            if (session.activeAccountId.first() == null) throw ArtistException(ArtistError.SESSION_ENDED)
             call {
                 if (followed) {
                     libraryApi.followArtist(artist.id)

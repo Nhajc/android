@@ -22,12 +22,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nhajc.android.R
 import com.nhajc.android.ui.common.MediaListItem
-import com.nhajc.android.ui.common.message
 import com.nhajc.android.ui.musicmap.VietnamMap
+import com.nhajc.android.ui.musicmap.message
 import kotlin.uuid.Uuid
 
 @Composable
-internal fun HomeMusicMapCard(
+fun HomeMusicMapCard(
     state: HomeMusicMapState,
     onOpenMap: () -> Unit,
     onOpenRegion: (String) -> Unit,

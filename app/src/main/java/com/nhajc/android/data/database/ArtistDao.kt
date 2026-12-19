@@ -8,7 +8,7 @@ import androidx.room3.Query
 import androidx.room3.Upsert
 import com.nhajc.android.data.database.model.ArtistEntity
 import com.nhajc.android.data.database.model.SyncRow
-import com.nhajc.android.data.model.ArtistSort
+import com.nhajc.android.data.model.LibrarySort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
@@ -69,7 +69,7 @@ interface ArtistDao {
           id
         """
     )
-    fun artists(query: String?, sort: ArtistSort): PagingSource<Int, ArtistEntity>
+    fun artists(query: String?, sort: LibrarySort): PagingSource<Int, ArtistEntity>
 
     @Query(
         """

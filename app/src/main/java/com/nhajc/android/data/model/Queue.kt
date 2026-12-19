@@ -1,5 +1,20 @@
 package com.nhajc.android.data.model
 
-data class QueuePosition(val index: Int = 0, val positionMs: Long = 0, val started: Boolean = false)
+import kotlin.uuid.Uuid
 
-data class SavedQueue(val songs: List<Song>, val position: QueuePosition, val source: PlaySource?)
+enum class CollectionType { RELEASE, PLAYLIST }
+
+data class QueuedSong(
+    val position: Int,
+    val song: Song,
+    val collectionType: CollectionType? = null,
+    val collectionId: Uuid? = null
+) {
+    init {
+        require((collectionType == null) == (collectionId == null))
+    }
+}
+
+data class QueueState(val position: Int = 0, val songElapsedMs: Long = 0, val hasStarted: Boolean = false)
+
+data class Queue(val songs: List<QueuedSong>, val state: QueueState)

@@ -1,9 +1,9 @@
 package com.nhajc.android.data.repository
 
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.CommentItem
-import com.nhajc.android.data.model.UserSummary
+import com.nhajc.android.data.model.Comment
+import com.nhajc.android.data.model.CommentError
+import com.nhajc.android.data.model.CommentException
+import com.nhajc.android.data.model.Slice
 import com.nhajc.android.data.network.CommentApi
 import com.nhajc.android.data.network.model.CommentRequest
 import com.nhajc.android.data.network.model.CommentResponse
@@ -12,23 +12,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.uuid.Uuid
 
-data class CommentPage(val items: List<CommentItem>, val page: Int, val hasNext: Boolean)
-
 @Singleton
 class CommentRepository @Inject constructor(private val api: CommentApi) {
-    suspend fun comments(song: Uuid, page: Int) = networkCall {
+    suspend fun comments(song: Uuid, page: Int) = call {
         val result = api.getComments(song, page, 10)
-        CommentPage(result.content.map { it.model() }, page, result.hasNext)
+        Slice(result.content.map { it.model() }, result.hasNext)
     }
 
-    suspend fun replies(parent: Uuid, page: Int) = networkCall {
+    suspend fun replies(parent: Uuid, page: Int) = call {
         val result = api.getReplies(parent, page, 10)
-        CommentPage(result.content.map { it.model(parent) }, page, result.hasNext)
+        Slice(result.content.map { it.model(parent) }, result.hasNext)
     }
 
-    suspend fun post(song: Uuid, parent: Uuid?, text: String): CommentItem = networkCall {
+    suspend fun post(song: Uuid, parent: Uuid?, text: String): Comment = call {
         val content = text.trim()
-        if (content.length !in 1..2000) throw AppException(AppError.INVALID_INPUT)
+        if (content.length !in 1..2000) throw CommentException(CommentError.INVALID_INPUT)
         val result = if (parent == null) {
             api.createComment(song, CommentRequest(content))
         } else {
@@ -37,14 +35,32 @@ class CommentRepository @Inject constructor(private val api: CommentApi) {
         result.model(parent)
     }
 
-    suspend fun delete(id: Uuid) = networkCall { api.deleteComment(id) }
+    suspend fun delete(id: Uuid) = call { api.deleteComment(id) }
+
+    private suspend fun <T> call(block: suspend () -> T): T = networkCall(
+        httpError = { error ->
+            CommentException(
+                when (error.code()) {
+                    400 -> CommentError.INVALID_INPUT
+                    401 -> CommentError.SESSION_ENDED
+                    403 -> CommentError.FORBIDDEN
+                    404 -> CommentError.NOT_FOUND
+                    else -> CommentError.SERVER
+                },
+                error
+            )
+        },
+        networkError = { CommentException(CommentError.NETWORK, it) },
+        serializationError = { CommentException(CommentError.INVALID_RESPONSE, it) },
+        block = block
+    )
 }
 
-private fun CommentResponse.model(parent: Uuid? = null) = CommentItem(
+private fun CommentResponse.model(parent: Uuid? = null) = Comment(
     id,
     content,
     commentedAt.toString(),
-    UserSummary(user.id, user.username, user.avatarUrl),
+    user.asModel(),
     replyCount,
     parent
 )

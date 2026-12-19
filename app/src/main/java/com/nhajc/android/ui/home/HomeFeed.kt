@@ -43,12 +43,12 @@ import com.nhajc.android.R
 import com.nhajc.android.data.model.LibraryTab
 import com.nhajc.android.ui.common.MediaGridItem
 import com.nhajc.android.ui.common.MediaListItem
-import com.nhajc.android.ui.common.message
+import com.nhajc.android.ui.library.message
 import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeFeed(
+fun HomeFeed(
     uiState: HomeUiState,
     onOpenSearch: () -> Unit,
     onOpenLibrary: (LibraryTab) -> Unit,

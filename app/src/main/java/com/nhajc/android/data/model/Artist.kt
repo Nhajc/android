@@ -1,25 +1,18 @@
 package com.nhajc.android.data.model
 
 import kotlin.uuid.Uuid
-import kotlinx.datetime.LocalDate
 
-data class ArtistSummary(val id: Uuid, val name: String, val avatarUrl: String?)
+data class ArtistSummary(override val id: Uuid, val name: String, val avatarUrl: String?) : SearchItem {
+    override val title: String get() = name
+    override val imageUrl: String? get() = avatarUrl
+}
 
 data class Artist(
     val id: Uuid,
     val name: String,
     val avatarUrl: String?,
     val isFollowed: Boolean,
-    val releases: List<ArtistRelease>
-)
-
-data class ArtistRelease(
-    val id: Uuid,
-    val title: String,
-    val coverUrl: String?,
-    val releaseType: ReleaseType,
-    val releaseDate: LocalDate,
-    val songCount: Int
+    val releases: List<Release>
 )
 
 enum class ArtistError {

@@ -40,17 +40,25 @@ object NetworkModule {
         interceptor: TokenInterceptor,
         authenticator: TokenAuthenticator
     ): OkHttpClient = base.newBuilder()
-        // Refresh/login must have request slots even when authenticated calls are waiting on 401.
         .dispatcher(Dispatcher())
         .addInterceptor(interceptor)
         .authenticator(authenticator)
         .build()
 
     @Provides @Singleton
-    fun authApi(@Named("base") client: OkHttpClient): AuthApi = retrofit(client).create()
+    @Named("base")
+    fun baseRetrofit(@Named("base") client: OkHttpClient): Retrofit = Retrofit.Builder()
+        .baseUrl(BuildConfig.BASE_URL)
+        .client(client)
+        .addConverterFactory(networkJson.asConverterFactory("application/json".toMediaType()))
+        .build()
 
     @Provides @Singleton
-    fun apiRetrofit(client: OkHttpClient): Retrofit = retrofit(client)
+    fun authApi(@Named("base") retrofit: Retrofit): AuthApi = retrofit.create()
+
+    @Provides @Singleton
+    fun apiRetrofit(@Named("base") base: Retrofit, client: OkHttpClient): Retrofit =
+        base.newBuilder().client(client).build()
 
     @Provides @Singleton
     fun userApi(retrofit: Retrofit): UserApi = retrofit.create()
@@ -75,21 +83,16 @@ object NetworkModule {
 
     @Provides @Singleton
     @Named("admin")
-    fun adminRetrofit(client: OkHttpClient): Retrofit = retrofit(
-        client.newBuilder()
+    fun adminRetrofit(@Named("base") base: Retrofit, client: OkHttpClient): Retrofit {
+        val adminClient = client.newBuilder()
             .readTimeout(10, TimeUnit.MINUTES)
             .writeTimeout(10, TimeUnit.MINUTES)
             .callTimeout(15, TimeUnit.MINUTES)
             .retryOnConnectionFailure(false)
             .build()
-    )
+        return base.newBuilder().client(adminClient).build()
+    }
 
     @Provides @Singleton
     fun adminApi(@Named("admin") retrofit: Retrofit): AdminApi = retrofit.create()
 }
-
-private fun retrofit(client: OkHttpClient): Retrofit = Retrofit.Builder()
-    .baseUrl(BuildConfig.BASE_URL)
-    .client(client)
-    .addConverterFactory(networkJson.asConverterFactory("application/json".toMediaType()))
-    .build()

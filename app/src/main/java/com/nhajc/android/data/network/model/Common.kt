@@ -4,9 +4,6 @@ import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Slice<T>(val content: List<T>, val hasNext: Boolean)
-
-@Serializable
 data class IdResponse(val id: Uuid)
 
 @Serializable

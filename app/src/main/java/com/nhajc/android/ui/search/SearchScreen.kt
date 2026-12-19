@@ -1,5 +1,6 @@
 package com.nhajc.android.ui.search
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,27 +61,30 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nhajc.android.R
+import com.nhajc.android.data.model.ArtistSummary
 import com.nhajc.android.data.model.ItemType
+import com.nhajc.android.data.model.Playlist
+import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.SearchError
-import com.nhajc.android.data.model.SearchItemViewModel
-import com.nhajc.android.data.model.SearchViewModel
+import com.nhajc.android.data.model.SearchItem
 import com.nhajc.android.data.model.Song
+import com.nhajc.android.data.model.category
 import com.nhajc.android.ui.common.SongMenuButton
 import com.nhajc.android.ui.theme.NhajcTheme
 
 // Pure view: all data arrives as presentation models; no DTO, API or entity imports.
 @Composable
 fun SearchScreen(
-    model: SearchViewModel,
+    model: SearchUiState,
     onQueryChange: (String) -> Unit,
     onCategoryChange: (ItemType?) -> Unit,
     onSubmit: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-    onSongClick: (SearchItemViewModel) -> Unit = {},
-    onArtistClick: (SearchItemViewModel) -> Unit = {},
-    onReleaseClick: (SearchItemViewModel) -> Unit = {},
-    onPlaylistClick: (SearchItemViewModel) -> Unit = {},
+    onSongClick: (Song) -> Unit = {},
+    onArtistClick: (ArtistSummary) -> Unit = {},
+    onReleaseClick: (Release) -> Unit = {},
+    onPlaylistClick: (Playlist) -> Unit = {},
     songActions: SearchSongActions = SearchSongActions(),
     onToggleFavorite: (Song) -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
@@ -177,20 +181,20 @@ fun SearchScreen(
                                 SearchResultRow(
                                     item = item,
                                     onClick = {
-                                        when (item.category) {
-                                            ItemType.ARTIST -> onArtistClick(item)
-                                            ItemType.RELEASE -> onReleaseClick(item)
-                                            ItemType.PLAYLIST -> onPlaylistClick(item)
-                                            ItemType.SONG -> onSongClick(item)
+                                        when (item) {
+                                            is ArtistSummary -> onArtistClick(item)
+                                            is Release -> onReleaseClick(item)
+                                            is Playlist -> onPlaylistClick(item)
+                                            is Song -> onSongClick(item)
                                         }
                                     },
                                     actions = {
-                                        item.song?.let { song ->
+                                        if (item is Song) {
                                             SongMenuButton(
-                                                isFavorite = song.isFavorited,
-                                                isFavoriteEnabled = song.id !in songActions.updating,
-                                                onFavoriteClick = { onToggleFavorite(song) },
-                                                onAddToPlaylistClick = { onAddToPlaylist(song) }
+                                                isFavorite = item.isFavorited,
+                                                isFavoriteEnabled = item.id !in songActions.updating,
+                                                onFavoriteClick = { onToggleFavorite(item) },
+                                                onAddToPlaylistClick = { onAddToPlaylist(item) }
                                             )
                                         }
                                     }
@@ -201,7 +205,7 @@ fun SearchScreen(
                             item {
                                 SearchMessage(
                                     title = stringResource(R.string.search_failed),
-                                    description = model.error.message(),
+                                    description = stringResource(model.error.message()),
                                     onRetry = if (model.error == SearchError.INVALID_QUERY) null else onRetry
                                 )
                             }
@@ -268,10 +272,10 @@ private fun SearchWelcome() {
 }
 
 @Composable
-private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit, actions: @Composable () -> Unit) {
+private fun SearchResultRow(item: SearchItem, onClick: () -> Unit, actions: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = item.song != null || item.category != ItemType.SONG, onClick = onClick)
+            .clickable(onClick = onClick)
             .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -309,22 +313,20 @@ private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit, acti
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            val detail = when (item.category) {
-                ItemType.SONG -> item.artists.joinToString(", ")
+            val detail = when (item) {
+                is Song -> item.artists.joinToString(", ") { it.name }
 
-                ItemType.RELEASE -> listOfNotNull(
-                    item.artists.joinToString(", ").takeIf { it.isNotBlank() },
+                is Release -> listOfNotNull(
+                    item.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+                    pluralStringResource(R.plurals.search_song_count, item.songCount, item.songCount)
+                ).joinToString(" · ")
+
+                is Playlist -> listOfNotNull(
+                    item.owner.username,
                     item.songCount?.let { pluralStringResource(R.plurals.search_song_count, it, it) }
                 ).joinToString(" · ")
 
-                ItemType.PLAYLIST -> listOfNotNull(
-                    item.ownerName,
-                    item.songCount?.let {
-                        pluralStringResource(R.plurals.search_song_count, it, it)
-                    }
-                ).joinToString(" · ")
-
-                ItemType.ARTIST -> ""
+                is ArtistSummary -> ""
             }
             if (detail.isNotBlank()) {
                 Text(
@@ -336,7 +338,8 @@ private fun SearchResultRow(item: SearchItemViewModel, onClick: () -> Unit, acti
                 )
             }
         }
-        item.durationSeconds?.let { duration ->
+        if (item is Song) {
+            val duration = item.durationSeconds
             Text(
                 "${duration / 60}:${(duration % 60).toString().padStart(2, '0')}",
                 style = MaterialTheme.typography.labelMedium,
@@ -367,7 +370,7 @@ private fun SearchMessage(title: String, description: String, onRetry: (() -> Un
 }
 
 @Composable
-internal fun ItemType.label(): String = stringResource(
+private fun ItemType.label(): String = stringResource(
     when (this) {
         ItemType.SONG -> R.string.search_songs
         ItemType.RELEASE -> R.string.search_releases
@@ -383,20 +386,18 @@ private fun ItemType.icon(): ImageVector = when (this) {
     ItemType.ARTIST -> Icons.Default.Person
 }
 
-@Composable
-internal fun SearchError.message(): String = stringResource(
-    when (this) {
-        SearchError.NETWORK -> R.string.error_network
-        SearchError.UNAUTHORIZED -> R.string.error_session_ended
-        SearchError.INVALID_QUERY -> R.string.search_invalid_query
-        SearchError.INVALID_RESPONSE -> R.string.search_invalid_response
-        SearchError.SERVER -> R.string.error_server
-        SearchError.UNKNOWN -> R.string.search_unknown_error
-    }
-)
+@StringRes
+private fun SearchError.message(): Int = when (this) {
+    SearchError.NETWORK -> R.string.error_network
+    SearchError.SESSION_ENDED -> R.string.error_session_ended
+    SearchError.INVALID_QUERY -> R.string.search_invalid_query
+    SearchError.INVALID_RESPONSE -> R.string.error_invalid_response
+    SearchError.SERVER -> R.string.error_server
+    SearchError.UNKNOWN -> R.string.search_unknown_error
+}
 
 @Preview(showBackground = true)
 @Composable
 private fun SearchWelcomePreview() {
-    NhajcTheme { SearchScreen(SearchViewModel(), {}, {}, {}, {}, {}) }
+    NhajcTheme { SearchScreen(SearchUiState(), {}, {}, {}, {}, {}) }
 }

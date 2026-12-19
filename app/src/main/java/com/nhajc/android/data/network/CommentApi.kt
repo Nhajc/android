@@ -1,8 +1,8 @@
 package com.nhajc.android.data.network
 
+import com.nhajc.android.data.model.Slice
 import com.nhajc.android.data.network.model.CommentRequest
 import com.nhajc.android.data.network.model.CommentResponse
-import com.nhajc.android.data.network.model.Slice
 import kotlin.uuid.Uuid
 import retrofit2.http.Body
 import retrofit2.http.DELETE

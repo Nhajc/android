@@ -34,15 +34,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nhajc.android.R
 import com.nhajc.android.data.model.AdminSong
-import com.nhajc.android.data.model.AdminUiState
 import com.nhajc.android.data.model.AdminValidation
 import com.nhajc.android.data.model.UploadQueueItem
 
-internal fun LazyListScope.reviewUploadsContent(
-    state: AdminUiState,
-    onEvent: (AdminEvent) -> Unit,
-    drag: SongDragState
-) {
+fun LazyListScope.reviewUploadsContent(state: AdminUiState, onEvent: (AdminEvent) -> Unit, drag: SongDragState) {
     val uploaded = state.uploadQueue.filter { it.uploadedId != null }.associateBy { requireNotNull(it.uploadedId) }
     val existing = state.release?.songs.orEmpty().associateBy { it.id }
     val ordered = state.reviewOrder.mapIndexedNotNull { index, id ->

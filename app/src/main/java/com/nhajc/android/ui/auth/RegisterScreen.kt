@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nhajc.android.R
-import com.nhajc.android.ui.common.message
 import com.nhajc.android.ui.theme.NhajcTheme
 
 @Composable
@@ -52,7 +51,7 @@ fun RegisterScreen(onLogin: () -> Unit, viewModel: RegisterViewModel = hiltViewM
 }
 
 @Composable
-internal fun RegisterScreen(
+private fun RegisterScreen(
     uiState: RegisterUiState,
     onUsernameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,

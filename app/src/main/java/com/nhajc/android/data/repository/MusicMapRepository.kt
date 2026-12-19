@@ -13,18 +13,17 @@ import androidx.work.WorkManager
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.MusicMapEventEntity
 import com.nhajc.android.data.datastore.MusicMapDataStore
-import com.nhajc.android.data.datastore.SessionDataStore
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.ArtistSummary
-import com.nhajc.android.data.model.MusicArtistLink
-import com.nhajc.android.data.model.MusicMapCandidate
+import com.nhajc.android.data.model.MusicMapArtistLink
+import com.nhajc.android.data.model.MusicMapAssignmentCandidate
 import com.nhajc.android.data.model.MusicMapDetail
+import com.nhajc.android.data.model.MusicMapError
+import com.nhajc.android.data.model.MusicMapException
 import com.nhajc.android.data.model.MusicMapOverview
-import com.nhajc.android.data.model.MusicMapPreferences
-import com.nhajc.android.data.model.MusicPlaylist
+import com.nhajc.android.data.model.MusicMapPlaylist
+import com.nhajc.android.data.model.MusicMapRegionStatus
+import com.nhajc.android.data.model.MusicMapSettings
 import com.nhajc.android.data.model.MusicRegion
-import com.nhajc.android.data.model.MusicRegionStatus
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.network.MusicMapApi
 import com.nhajc.android.data.network.model.MusicArtistAssignment
@@ -56,7 +55,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -68,7 +66,7 @@ class MusicMapRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: MusicMapApi,
     private val database: AppDatabase,
-    private val account: SessionDataStore,
+    private val account: AccountSession,
     private val store: MusicMapDataStore
 ) {
     private val dao = database.musicMapDao()
@@ -79,11 +77,11 @@ class MusicMapRepository @Inject constructor(
             networkJson.decodeFromString<MusicCatalogResponse>(it.readText())
         }
     }
-    val preferences: Flow<MusicMapPreferences?> = account.activeAccountId.flatMapLatest { actor ->
+    val settings: Flow<MusicMapSettings?> = account.activeAccountId.flatMapLatest { actor ->
         if (actor == null) {
             flowOf(null)
         } else {
-            store.observePreferences(actor.toString()).map { it?.model(actor.toString()) }
+            store.observeSettings(actor)
         }
     }
 
@@ -96,16 +94,13 @@ class MusicMapRepository @Inject constructor(
                     work.cancelAllWorkByTag("music-map-$old")
                     account.accountMutex.withLock {
                         dao.clearEvents(old)
-                        store.clear(old.toString())
+                        store.clear(old)
                     }
                 }
                 previous = actor
                 if (actor != null) {
                     try {
-                        account.withAccount { current ->
-                            if (current == actor) recoverPendingStart(actor)
-                        }
-                        refreshPreferences()
+                        refreshSettings()
                     } catch (
                         exception: CancellationException
                     ) {
@@ -113,7 +108,7 @@ class MusicMapRepository @Inject constructor(
                     } catch (
                         exception: Exception
                     ) {
-                        Log.w("MusicMap", "Preferences will sync when connected", exception)
+                        Log.w("MusicMap", "Music Map settings will sync when connected", exception)
                     }
                 }
             }
@@ -122,28 +117,29 @@ class MusicMapRepository @Inject constructor(
 
     suspend fun regions(): List<MusicRegion> = withContext(Dispatchers.IO) { catalog.regions.map { it.model() } }
 
-    suspend fun overview(days: Int): MusicMapOverview = account.withAccount {
+    suspend fun overview(days: Int): MusicMapOverview = account.withAccount(::sessionEnded) {
         val data = call { api.overview(period(days)) }
-        if (data.version != catalog.version) throw AppException(AppError.CONFLICT)
+        if (data.version != catalog.version) throw MusicMapException(MusicMapError.CONFLICT)
         data.model()
     }
 
-    suspend fun detail(code: String, days: Int, snapshot: String?): MusicMapDetail = account.withAccount {
-        call { api.detail(code, period(days), snapshot?.let(Uuid::parse)) }.model()
-    }
+    suspend fun detail(code: String, days: Int, snapshot: String?): MusicMapDetail =
+        account.withAccount(::sessionEnded) {
+            call { api.detail(code, period(days), snapshot?.let(Uuid::parse)) }.model()
+        }
 
-    suspend fun refreshPreferences() = account.withAccount { actor ->
+    suspend fun refreshSettings() = account.withAccount(::sessionEnded) { actor ->
         val response = call { api.preferences() }
-        applyPreferences(actor, response)
+        applySettings(actor, response)
         if (response.enabled) {
             schedulePeriodic(actor.toString())
             if (dao.pending(actor).isNotEmpty()) enqueueSync(actor.toString())
         }
     }
 
-    suspend fun setPreferences(enabled: Boolean, code: String?) = account.withAccount { actor ->
+    suspend fun setSettings(enabled: Boolean, code: String?) = account.withAccount(::sessionEnded) { actor ->
         val response = call { api.preferences(MusicPreferencesRequest(enabled, code)) }
-        applyPreferences(actor, response)
+        applySettings(actor, response)
         if (response.enabled) {
             schedulePeriodic(actor.toString())
         } else {
@@ -151,63 +147,44 @@ class MusicMapRepository @Inject constructor(
         }
     }
 
-    private suspend fun applyPreferences(actor: Uuid, response: MusicPreferencesResponse) {
-        val owner = actor.toString()
-        val old = store.preferences(owner)
-        val reset = !response.enabled || old?.epoch != response.epoch
-        // Persist revocation before touching Room; stale outbox rows can only be rejected by the server.
-        store.savePreferences(owner, response, reset)
-        if (reset) dao.clearEvents(actor)
-    }
-
-    /** Called once by the same actual-playback callback that updates Library history. */
-    suspend fun recordPlaybackStart(actor: Uuid, song: Uuid, startedAt: Instant) = account.withAccount { current ->
-        if (current != actor) return@withAccount
-        val owner = actor.toString()
-        recoverPendingStart(actor)
-        val preferences = store.preferences(owner)?.model(owner) ?: return@withAccount
-        if (!preferences.usable(startedAt)) return@withAccount
-        val event = MusicListenRequest(
-            Uuid.random(),
-            song,
-            Uuid.parse(requireNotNull(preferences.confirmationId)),
-            Uuid.parse(requireNotNull(preferences.epoch)),
-            startedAt
-        )
-        // Write intent first. A crash before/after enqueue replays the SAME event ID on startup.
-        store.savePendingStart(owner, event)
-        recoverPendingStart(actor)
-    }
-
-    private suspend fun recoverPendingStart(actor: Uuid) {
-        val owner = actor.toString()
-        val pending = store.pendingStart(owner) ?: return
-        val preferences = store.preferences(owner)
-        if (preferences?.enabled == true && preferences.epoch == pending.epoch) {
-            dao.enqueue(
-                MusicMapEventEntity(
-                    id = pending.id,
-                    ownerId = actor,
-                    songId = pending.songId,
-                    confirmationId = pending.confirmationId,
-                    epoch = pending.epoch,
-                    startedAt = pending.startedAt,
-                    createdAt = pending.startedAt
-                )
-            )
-            store.clearPendingStart(owner)
-            enqueueSync(owner)
+    private suspend fun applySettings(actor: Uuid, response: MusicPreferencesResponse) {
+        val settings = response.model()
+        // Persist the new consent before pruning the outbox so playback reads it after a restart.
+        store.saveSettings(actor, settings)
+        val epoch = settings.epoch
+        if (!settings.enabled || epoch == null) {
+            dao.clearEvents(actor)
         } else {
-            store.clearPendingStart(owner)
+            dao.clearStaleEvents(actor, epoch)
         }
     }
 
-    suspend fun sync(owner: String) = account.withAccount { actor ->
+    /** Called once by the same actual-playback callback that updates Library history. */
+    suspend fun recordPlaybackStart(actor: Uuid, song: Uuid, startedAt: Instant) =
+        account.withAccount(::sessionEnded) { current ->
+            if (current != actor) return@withAccount
+            val settings = store.getSettings(actor) ?: return@withAccount
+            if (!settings.canContributeAt(startedAt)) return@withAccount
+
+            dao.enqueue(
+                MusicMapEventEntity(
+                    id = Uuid.random(),
+                    ownerId = actor,
+                    songId = song,
+                    confirmationId = requireNotNull(settings.confirmationId),
+                    epoch = requireNotNull(settings.epoch),
+                    startedAt = startedAt,
+                    createdAt = startedAt
+                )
+            )
+            enqueueSync(actor.toString())
+        }
+
+    suspend fun sync(owner: String) = account.withAccount(::sessionEnded) { actor ->
         if (actor.toString() != owner) return@withAccount
-        val pref = call { api.preferences() }
-        applyPreferences(actor, pref)
-        if (!pref.enabled) return@withAccount
-        recoverPendingStart(actor)
+        val settingsResponse = call { api.preferences() }
+        applySettings(actor, settingsResponse)
+        if (!settingsResponse.enabled) return@withAccount
         while (true) {
             val rows = dao.pending(actor)
             if (rows.isEmpty()) break
@@ -215,8 +192,9 @@ class MusicMapRepository @Inject constructor(
                 MusicListenRequest(it.id, it.songId, it.confirmationId, it.epoch, it.startedAt)
             }
             val response = call { api.listen(MusicListenBatch(events)) }
-            val acknowledged = response.results.map { it.id }.filter { id -> rows.any { it.id == id } }
-            if (acknowledged.isEmpty()) throw AppException(AppError.SERVER)
+            val results = response.results.map { it.id }.toSet()
+            val acknowledged = rows.map { it.id }.filter { it in results }
+            if (acknowledged.isEmpty()) throw MusicMapException(MusicMapError.SERVER)
             dao.acknowledge(actor, acknowledged)
         }
     }
@@ -237,9 +215,9 @@ class MusicMapRepository @Inject constructor(
         work.enqueueUniquePeriodicWork("music-map-periodic-$owner", ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    suspend fun candidates(type: String, query: String): List<MusicMapCandidate> = call {
+    suspend fun candidates(type: String, query: String): List<MusicMapAssignmentCandidate> = call {
         api.candidates(type, query.trim().take(100))
-    }.map { MusicMapCandidate(it.id, it.title, it.imageUrl) }
+    }.map { MusicMapAssignmentCandidate(it.id, it.title) }
 
     suspend fun assignArtist(code: String, artist: Uuid, kind: String, note: String, link: Uuid?) = call {
         val body = MusicArtistAssignment(artist, kind, note.trim())
@@ -261,21 +239,24 @@ class MusicMapRepository @Inject constructor(
         return "${days}d"
     }
 
+    private fun sessionEnded() = MusicMapException(MusicMapError.SESSION_ENDED)
+
     private suspend fun <T> call(block: suspend () -> T): T = networkCall(
         httpError = { error ->
-            AppException(
+            MusicMapException(
                 when (error.code()) {
-                    400 -> AppError.INVALID_INPUT
-                    401 -> AppError.SESSION_ENDED
-                    403 -> AppError.FORBIDDEN
-                    404 -> AppError.NOT_FOUND
-                    409 -> AppError.CONFLICT
-                    else -> AppError.SERVER
+                    400 -> MusicMapError.INVALID_INPUT
+                    401 -> MusicMapError.SESSION_ENDED
+                    403 -> MusicMapError.FORBIDDEN
+                    404 -> MusicMapError.NOT_FOUND
+                    409 -> MusicMapError.CONFLICT
+                    else -> MusicMapError.SERVER
                 },
                 error
             )
         },
-        serializationError = { AppException(AppError.SERVER, it) },
+        networkError = { MusicMapException(MusicMapError.NETWORK, it) },
+        serializationError = { MusicMapException(MusicMapError.INVALID_RESPONSE, it) },
         block = block
     )
 }
@@ -283,29 +264,26 @@ class MusicMapRepository @Inject constructor(
 private fun MusicRegionResponse.model() = MusicRegion(code, name, centerLat, centerLon, west, south, east, north)
 
 private fun MusicOverviewResponse.model() = MusicMapOverview(
-    version,
     snapshotId?.toString(),
-    asOf,
-    period,
     stale,
-    regions.map { MusicRegionStatus(it.code, it.intensity, it.dataStatus) }
+    regions.map { MusicMapRegionStatus(it.code, it.intensity) }
 )
 
-private fun MusicPreferencesResponse.model(actor: String) = MusicMapPreferences(
-    actor,
-    enabled,
-    epoch?.toString(),
-    confirmationId?.toString(),
-    regionCode,
-    confirmedAt,
-    expiresAt
+private fun MusicPreferencesResponse.model() = MusicMapSettings(
+    enabled = enabled,
+    epoch = epoch,
+    confirmationId = confirmationId,
+    regionCode = regionCode,
+    confirmedAt = confirmedAt,
+    expiresAt = expiresAt
 )
 
 private fun MusicArtistResponse.model() = ArtistSummary(id, name, avatarUrl)
 
 private fun MusicDetailResponse.model() = MusicMapDetail(
-    region.model(), snapshotId?.toString(), asOf,
-    period, stale, dataStatus, intensity,
+    region.name,
+    asOf,
+    stale,
     songs.map {
         Song(
             it.id,
@@ -318,6 +296,6 @@ private fun MusicDetailResponse.model() = MusicMapDetail(
             it.coverUrl
         )
     },
-    artists.map { MusicArtistLink(it.linkId, it.artist.model(), it.kind, it.note) },
-    playlists.map { MusicPlaylist(it.id, it.title, it.coverUrl, it.owner) }
+    artists.map { MusicMapArtistLink(it.linkId, it.artist.model(), it.kind, it.note) },
+    playlists.map { MusicMapPlaylist(it.id, it.title, it.coverUrl, it.owner) }
 )

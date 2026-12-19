@@ -13,7 +13,6 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.DownloadChoice
-import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.model.AudioQuality
 import com.nhajc.android.download.SongDownloadService
 import com.nhajc.android.playback.audioUrl
@@ -56,7 +55,7 @@ class DownloadRepository @Inject constructor(
     private val downloadCache: Cache,
     private val database: AppDatabase,
     private val settingsRepository: SettingsRepository,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     private val artwork: OfflineArtwork
 ) {
     private val songDao = database.songDao()

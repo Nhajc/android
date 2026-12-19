@@ -70,7 +70,7 @@ import com.nhajc.android.ui.common.CoverImage
 import com.nhajc.android.ui.common.DownloadMenuItem
 import com.nhajc.android.ui.common.SaveButton
 import com.nhajc.android.ui.common.SongRow
-import com.nhajc.android.ui.common.message
+import com.nhajc.android.ui.library.message
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -123,7 +123,7 @@ fun PlaylistScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlaylistScreen(
+private fun PlaylistScreen(
     uiState: PlaylistUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -159,6 +159,7 @@ internal fun PlaylistScreen(
     var confirmDiscard by rememberSaveable(isEditing) { mutableStateOf(false) }
 
     val errorMessage = uiState.error?.let { stringResource(it.message()) }
+        ?: uiState.favoriteError?.let { stringResource(it.message()) }
 
     fun closeEditor() {
         if (uiState.isSavingEdit) return

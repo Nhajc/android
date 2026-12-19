@@ -22,9 +22,9 @@ import androidx.room3.withWriteTransaction
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.datastore.SessionDataStore
-import com.nhajc.android.data.model.PlaySourceType
-import com.nhajc.android.data.model.QueuePosition
+import com.nhajc.android.data.model.CollectionType
+import com.nhajc.android.data.model.QueueState
+import com.nhajc.android.data.repository.AccountSession
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.QueueRepository
 import com.nhajc.android.data.repository.SettingsRepository
@@ -64,7 +64,7 @@ class PlaybackService : MediaLibraryService() {
     lateinit var database: AppDatabase
 
     @Inject
-    lateinit var account: SessionDataStore
+    lateinit var account: AccountSession
 
     @Inject
     lateinit var musicMap: com.nhajc.android.data.repository.MusicMapRepository
@@ -128,26 +128,26 @@ class PlaybackService : MediaLibraryService() {
 
     private fun savePosition(player: Player) {
         val entry = player.currentMediaItem?.playbackEntry() ?: return
-        val position = QueuePosition(player.currentMediaItemIndex, player.currentPosition, queueListener.started)
+        val position = QueueState(entry.position, player.currentPosition, queueListener.hasStarted)
 
         scope.launch {
             account.accountMutex.withLock {
                 if (account.activeAccountId.first() != entry.actor) return@withLock
                 if (player.currentMediaItem?.playbackEntry()?.id != entry.id) return@withLock
-                queueRepository.savePosition(position)
+                queueRepository.saveState(position)
             }
         }
     }
 
     private inner class QueueListener : Player.Listener {
         private var entryId: String? = null
-        var started = false
+        var hasStarted = false
             private set
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val entry = mediaItem?.playbackEntry()
             if (entry?.id != entryId || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
-                started =
+                hasStarted =
                     entry != null && entry.continuing && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
                 entryId = entry?.id
             }
@@ -177,12 +177,12 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) started = false
+            if (playbackState == Player.STATE_ENDED) hasStarted = false
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
-            val startedNow = player.isPlaying && !started && recordStart(player.currentMediaItem)
-            if (startedNow) started = true
+            val startedNow = player.isPlaying && !hasStarted && recordStart(player.currentMediaItem)
+            if (startedNow) hasStarted = true
             if (startedNow || events.containsAny(
                     Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_POSITION_DISCONTINUITY,
@@ -210,12 +210,11 @@ class PlaybackService : MediaLibraryService() {
                     database.withWriteTransaction {
                         database.songDao().playFavorite(songId, time)
                         database.artistDao().playCredits(songId, time)
-                        val source = entry.source
-                        if (source != null) {
-                            when (source.type) {
-                                PlaySourceType.RELEASE -> database.releaseDao().playRelease(source.id, time)
-                                PlaySourceType.PLAYLIST -> database.playlistDao().playPlaylist(source.id, time)
-                            }
+                        val collectionId = entry.collectionId ?: return@withWriteTransaction
+                        when (entry.collectionType) {
+                            CollectionType.RELEASE -> database.releaseDao().playRelease(collectionId, time)
+                            CollectionType.PLAYLIST -> database.playlistDao().playPlaylist(collectionId, time)
+                            null -> Unit
                         }
                     }
                 }
@@ -239,23 +238,13 @@ class PlaybackService : MediaLibraryService() {
                         future.setException(IllegalStateException("Sign in to resume playback"))
                         return@withLock
                     }
-                    val saved = queueRepository.saved()
+                    val saved = queueRepository.getQueue()
                     if (saved.songs.isEmpty()) {
                         future.setException(IllegalStateException("No saved queue"))
                         return@withLock
                     }
                     val quality = settingsRepository.audioQuality.first()
-                    val items = saved.songs.map { it.asMediaItem(quality) }
-                    val index = saved.position.index.coerceIn(items.indices)
-                    val position = saved.position.positionMs.coerceAtLeast(0)
-                    val continuingIndex = index.takeIf { saved.position.started && saved.position.index == index }
-                    future.set(
-                        MediaItemsWithStartPosition(
-                            items.withPlaybackContext(actor, saved.source, continuingIndex),
-                            index,
-                            position
-                        )
-                    )
+                    future.set(saved.asMediaItemsWithStartPosition(actor, quality))
                 }
             }
 

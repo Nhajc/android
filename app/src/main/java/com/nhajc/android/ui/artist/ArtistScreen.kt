@@ -56,7 +56,8 @@ import coil3.compose.AsyncImage
 import com.nhajc.android.R
 import com.nhajc.android.data.model.Artist
 import com.nhajc.android.data.model.ArtistError
-import com.nhajc.android.data.model.ArtistRelease
+import com.nhajc.android.data.model.ArtistSummary
+import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.ReleaseType
 import com.nhajc.android.ui.common.label
 import com.nhajc.android.ui.theme.NhajcTheme
@@ -87,7 +88,7 @@ fun ArtistScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ArtistScreen(
+private fun ArtistScreen(
     uiState: ArtistUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -142,7 +143,7 @@ internal fun ArtistScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = stringResource(artistErrorMessage(uiState.error)),
+                        text = stringResource(uiState.error?.message() ?: R.string.error_server),
                         textAlign = TextAlign.Center
                     )
 
@@ -165,7 +166,7 @@ internal fun ArtistScreen(
                     if (uiState.error != null) {
                         item {
                             Text(
-                                text = stringResource(artistErrorMessage(uiState.error)),
+                                text = stringResource(uiState.error.message()),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
@@ -253,7 +254,7 @@ private fun ArtistHeader(artist: Artist, isUpdatingFollow: Boolean, onToggleFoll
 }
 
 @Composable
-private fun ArtistReleaseItem(release: ArtistRelease, onClick: () -> Unit) {
+private fun ArtistReleaseItem(release: Release, onClick: () -> Unit) {
     val songCount = pluralStringResource(
         R.plurals.artist_song_count,
         release.songCount,
@@ -302,39 +303,44 @@ private fun ArtistReleaseItem(release: ArtistRelease, onClick: () -> Unit) {
 }
 
 @StringRes
-private fun artistErrorMessage(error: ArtistError?): Int = when (error) {
+private fun ArtistError.message(): Int = when (this) {
     ArtistError.NETWORK -> R.string.artist_error_network
     ArtistError.SESSION_ENDED -> R.string.error_session_ended
     ArtistError.NOT_FOUND -> R.string.artist_error_not_found
     ArtistError.FORBIDDEN -> R.string.artist_error_forbidden
     ArtistError.INVALID_RESPONSE -> R.string.artist_error_response
-    ArtistError.SERVER, null -> R.string.error_server
+    ArtistError.SERVER -> R.string.error_server
 }
 
 @Preview(name = "Artist Light", uiMode = Configuration.UI_MODE_NIGHT_NO)
 @Preview(name = "Artist Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ArtistScreenPreview() {
+    val artistId = Uuid.parse("00000000-0000-0000-0000-000000000001")
     val artist = Artist(
-        id = Uuid.parse("00000000-0000-0000-0000-000000000001"),
+        id = artistId,
         name = "Kite Theory",
         avatarUrl = null,
         isFollowed = false,
         releases = listOf(
-            ArtistRelease(
+            Release(
                 id = Uuid.parse("00000000-0000-0000-0000-000000000002"),
                 title = "Glass Antenna",
                 coverUrl = null,
                 releaseType = ReleaseType.EP,
                 releaseDate = LocalDate(2025, 6, 20),
+                artists = listOf(ArtistSummary(artistId, "Kite Theory", null)),
+                isSaved = false,
                 songCount = 5
             ),
-            ArtistRelease(
+            Release(
                 id = Uuid.parse("00000000-0000-0000-0000-000000000003"),
                 title = "Orange Static",
                 coverUrl = null,
                 releaseType = ReleaseType.SINGLE,
                 releaseDate = LocalDate(2024, 9, 12),
+                artists = listOf(ArtistSummary(artistId, "Kite Theory", null)),
+                isSaved = false,
                 songCount = 1
             )
         )

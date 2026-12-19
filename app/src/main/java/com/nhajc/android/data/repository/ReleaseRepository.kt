@@ -8,10 +8,9 @@ import com.nhajc.android.data.database.model.ReleaseInfo
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.asModel
-import com.nhajc.android.data.datastore.SessionDataStore
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.Release
+import com.nhajc.android.data.model.ReleaseError
+import com.nhajc.android.data.model.ReleaseException
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.LibraryApi
@@ -33,7 +32,7 @@ import kotlinx.coroutines.withContext
 class ReleaseRepository @Inject constructor(
     private val catalog: CatalogApi,
     private val libraryApi: LibraryApi,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     private val database: AppDatabase,
     private val downloads: DownloadRepository,
     private val playback: Provider<PlaybackController>
@@ -45,7 +44,7 @@ class ReleaseRepository @Inject constructor(
 
     fun songs(id: Uuid): Flow<List<Song>> = releaseDao.observeSongs(id).map { songs -> songs.map { it.asModel() } }
 
-    suspend fun refresh(id: Uuid) = session.withAccount {
+    suspend fun refresh(id: Uuid) = session.withAccount(::sessionEnded) {
         val release = call { catalog.getRelease(id) }
 
         val artists = mutableMapOf<Uuid, ArtistEntity>()
@@ -92,7 +91,7 @@ class ReleaseRepository @Inject constructor(
         }
     }
 
-    suspend fun setSaved(id: Uuid, isSaved: Boolean) = session.withAccount {
+    suspend fun setSaved(id: Uuid, isSaved: Boolean) = session.withAccount(::sessionEnded) {
         if (isSaved) {
             call { libraryApi.saveRelease(id) }
             releaseDao.markSaved(id, Clock.System.now())
@@ -102,22 +101,26 @@ class ReleaseRepository @Inject constructor(
         }
     }
 
+    private fun sessionEnded() = ReleaseException(ReleaseError.SESSION_ENDED)
+
     private suspend fun <T> call(block: suspend () -> T): T = networkCall(
         httpError = { error ->
-            AppException(
+            ReleaseException(
                 when (error.code()) {
-                    401 -> AppError.SESSION_ENDED
-                    404 -> AppError.NOT_FOUND
-                    else -> AppError.SERVER
+                    401 -> ReleaseError.SESSION_ENDED
+                    404 -> ReleaseError.NOT_FOUND
+                    else -> ReleaseError.SERVER
                 },
                 error
             )
         },
+        networkError = { ReleaseException(ReleaseError.NETWORK, it) },
+        serializationError = { ReleaseException(ReleaseError.INVALID_RESPONSE, it) },
         block = block
     )
 }
 
-internal fun ReleaseResponse.asInfo() = ReleaseInfo(
+fun ReleaseResponse.asInfo() = ReleaseInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),
@@ -130,7 +133,7 @@ internal fun ReleaseResponse.asInfo() = ReleaseInfo(
     songCount = songCount
 )
 
-internal fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
+fun SongSummaryResponse.asInfo(release: ReleaseResponse) = SongInfo(
     id = id,
     releaseId = release.id,
     releaseTitle = release.title,

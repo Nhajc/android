@@ -20,4 +20,7 @@ interface MusicMapDao {
 
     @Query("DELETE FROM MusicMapOutbox WHERE ownerId = :ownerId")
     suspend fun clearEvents(ownerId: Uuid)
+
+    @Query("DELETE FROM MusicMapOutbox WHERE ownerId = :ownerId AND epoch != :epoch")
+    suspend fun clearStaleEvents(ownerId: Uuid, epoch: Uuid)
 }

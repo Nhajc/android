@@ -5,17 +5,19 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Album
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,10 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingData
-import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.nhajc.android.R
-import com.nhajc.android.data.model.ArtistSort
 import com.nhajc.android.data.model.ArtistSummary
 import com.nhajc.android.data.model.LibrarySettings
 import com.nhajc.android.data.model.LibrarySort
@@ -61,17 +61,16 @@ import com.nhajc.android.ui.common.SortButton
 import com.nhajc.android.ui.common.UserAvatarButton
 import com.nhajc.android.ui.common.ViewStyleButton
 import com.nhajc.android.ui.common.label
-import com.nhajc.android.ui.common.message
 import com.nhajc.android.ui.playlist.AddToPlaylistSheet
 import com.nhajc.android.ui.theme.NhajcTheme
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.LocalDate
 
 @Composable
 fun LibraryScreen(
     onOpenSettings: () -> Unit,
-    onOpenDownloads: () -> Unit,
     onOpenArtist: (Uuid) -> Unit,
     onOpenRelease: (Uuid) -> Unit,
     onOpenPlaylist: (Uuid) -> Unit,
@@ -79,20 +78,15 @@ fun LibraryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val releases = viewModel.releases.collectAsLazyPagingItems()
-    val playlists = viewModel.playlists.collectAsLazyPagingItems()
-    val artists = viewModel.artists.collectAsLazyPagingItems()
-    val favorites = viewModel.favorites.collectAsLazyPagingItems()
-
     LibraryScreen(
         uiState = uiState,
-        releases = releases,
-        playlists = playlists,
-        artists = artists,
-        favorites = favorites,
+        releases = viewModel.releases,
+        playlists = viewModel.playlists,
+        artists = viewModel.artists,
+        favorites = viewModel.favorites,
+        downloads = viewModel.downloads,
         onTabSelect = viewModel::onTabSelect,
         onSortChange = viewModel::onSortChange,
-        onArtistSortChange = viewModel::onArtistSortChange,
         onViewChange = viewModel::onViewChange,
         onSearchOpen = viewModel::onSearchOpen,
         onSearchClose = viewModel::onSearchClose,
@@ -103,9 +97,9 @@ fun LibraryScreen(
         onNewPlaylistDismiss = viewModel::onNewPlaylistDismiss,
         onCreatePlaylist = viewModel::onCreatePlaylist,
         onFavoriteClick = viewModel::onFavoriteClick,
+        onDownloadClick = viewModel::onDownloadClick,
         onToggleFavorite = viewModel::onToggleFavorite,
         onOpenSettings = onOpenSettings,
-        onOpenDownloads = onOpenDownloads,
         onOpenArtist = onOpenArtist,
         onOpenRelease = onOpenRelease,
         onOpenPlaylist = onOpenPlaylist
@@ -114,15 +108,15 @@ fun LibraryScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LibraryScreen(
+private fun LibraryScreen(
     uiState: LibraryUiState,
-    releases: LazyPagingItems<Release>,
-    playlists: LazyPagingItems<Playlist>,
-    artists: LazyPagingItems<ArtistSummary>,
-    favorites: LazyPagingItems<Song>,
+    releases: Flow<PagingData<Release>>,
+    playlists: Flow<PagingData<Playlist>>,
+    artists: Flow<PagingData<ArtistSummary>>,
+    favorites: Flow<PagingData<Song>>,
+    downloads: Flow<PagingData<Song>>,
     onTabSelect: (LibraryTab) -> Unit,
     onSortChange: (LibrarySort) -> Unit,
-    onArtistSortChange: (ArtistSort) -> Unit,
     onViewChange: () -> Unit,
     onSearchOpen: () -> Unit,
     onSearchClose: () -> Unit,
@@ -133,8 +127,8 @@ internal fun LibraryScreen(
     onNewPlaylistDismiss: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onFavoriteClick: (index: Int) -> Unit,
+    onDownloadClick: (index: Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenDownloads: () -> Unit,
     onOpenArtist: (Uuid) -> Unit,
     onOpenRelease: (Uuid) -> Unit,
     onOpenPlaylist: (Uuid) -> Unit,
@@ -171,13 +165,6 @@ internal fun LibraryScreen(
                     )
                 },
                 actions = {
-                    IconButton(onClick = onOpenDownloads) {
-                        Icon(
-                            Icons.Outlined.Download,
-                            contentDescription = stringResource(R.string.downloads)
-                        )
-                    }
-
                     IconButton(onClick = onNewPlaylistOpen) {
                         Icon(
                             Icons.Outlined.Add,
@@ -200,7 +187,6 @@ internal fun LibraryScreen(
             LibraryToolbar(
                 settings = settings,
                 onSortChange = onSortChange,
-                onArtistSortChange = onArtistSortChange,
                 onViewChange = onViewChange
             )
 
@@ -215,30 +201,14 @@ internal fun LibraryScreen(
                     playlists = playlists,
                     artists = artists,
                     favorites = favorites,
+                    downloads = downloads,
                     onFavoriteClick = onFavoriteClick,
+                    onDownloadClick = onDownloadClick,
                     onToggleFavorite = onToggleFavorite,
                     onAddToPlaylist = { songToAdd = it },
-                    onReleaseClick = { index ->
-                        val release = releases.peek(index)
-
-                        if (release != null) {
-                            onOpenRelease(release.id)
-                        }
-                    },
-                    onPlaylistClick = { index ->
-                        val playlist = playlists.peek(index)
-
-                        if (playlist != null) {
-                            onOpenPlaylist(playlist.id)
-                        }
-                    },
-                    onArtistClick = { index ->
-                        val artist = artists.peek(index)
-
-                        if (artist != null) {
-                            onOpenArtist(artist.id)
-                        }
-                    }
+                    onOpenRelease = onOpenRelease,
+                    onOpenPlaylist = onOpenPlaylist,
+                    onOpenArtist = onOpenArtist
                 )
             }
         }
@@ -258,13 +228,23 @@ internal fun LibraryScreen(
 
 @Composable
 private fun LibraryTabs(selected: LibraryTab, onTabSelect: (LibraryTab) -> Unit) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+    val state = rememberLazyListState()
+
+    LaunchedEffect(selected) {
+        val layout = state.layoutInfo
+        val item = layout.visibleItemsInfo.find { it.index == selected.ordinal }
+        if (item == null || item.offset < 0 || item.offset + item.size > layout.viewportEndOffset) {
+            state.scrollToItem(selected.ordinal)
+        }
+    }
+
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        state = state,
+        contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
     ) {
-        for (tab in LibraryTab.entries) {
+        items(LibraryTab.entries) { tab ->
             FilterChip(
                 selected = tab == selected,
                 onClick = { onTabSelect(tab) },
@@ -275,12 +255,7 @@ private fun LibraryTabs(selected: LibraryTab, onTabSelect: (LibraryTab) -> Unit)
 }
 
 @Composable
-private fun LibraryToolbar(
-    settings: LibrarySettings,
-    onSortChange: (LibrarySort) -> Unit,
-    onArtistSortChange: (ArtistSort) -> Unit,
-    onViewChange: () -> Unit
-) {
+private fun LibraryToolbar(settings: LibrarySettings, onSortChange: (LibrarySort) -> Unit, onViewChange: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -288,29 +263,12 @@ private fun LibraryToolbar(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (settings.tab == LibraryTab.ARTISTS) {
-            SortButton(
-                options = ArtistSort.entries,
-                selected = settings.artistSort,
-                label = { stringResource(it.label()) },
-                onSelect = onArtistSortChange
-            )
-        } else {
-            val selected = when (settings.tab) {
-                LibraryTab.RELEASES -> settings.releaseSort
-                LibraryTab.PLAYLISTS -> settings.playlistSort
-                else -> settings.favoriteSort
-            }
-
-            SortButton(
-                options = LibrarySort.entries,
-                selected = selected,
-                label = {
-                    stringResource(it.label(isPlaylist = settings.tab == LibraryTab.PLAYLISTS))
-                },
-                onSelect = onSortChange
-            )
-        }
+        SortButton(
+            options = settings.tab.sortOptions,
+            selected = settings.sort,
+            isPlaylist = settings.tab == LibraryTab.PLAYLISTS,
+            onSelect = onSortChange
+        )
 
         ViewStyleButton(view = settings.view, onClick = onViewChange)
     }
@@ -319,51 +277,62 @@ private fun LibraryToolbar(
 @Composable
 private fun LibraryContent(
     uiState: LibraryUiState,
-    releases: LazyPagingItems<Release>,
-    playlists: LazyPagingItems<Playlist>,
-    artists: LazyPagingItems<ArtistSummary>,
-    favorites: LazyPagingItems<Song>,
+    releases: Flow<PagingData<Release>>,
+    playlists: Flow<PagingData<Playlist>>,
+    artists: Flow<PagingData<ArtistSummary>>,
+    favorites: Flow<PagingData<Song>>,
+    downloads: Flow<PagingData<Song>>,
     onFavoriteClick: (index: Int) -> Unit,
+    onDownloadClick: (index: Int) -> Unit,
     onToggleFavorite: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
-    onReleaseClick: (index: Int) -> Unit,
-    onPlaylistClick: (index: Int) -> Unit,
-    onArtistClick: (index: Int) -> Unit
+    onOpenRelease: (Uuid) -> Unit,
+    onOpenPlaylist: (Uuid) -> Unit,
+    onOpenArtist: (Uuid) -> Unit
 ) {
     val view = uiState.settings.view
     val isFiltered = uiState.query.isNotBlank()
     val unavailable = stringResource(R.string.playlist_unavailable)
 
     when (uiState.settings.tab) {
-        LibraryTab.RELEASES -> PagedMediaItems(
-            items = releases,
-            view = view,
-            emptyText = emptyText(isFiltered, R.string.empty_releases),
-            key = { it.id.toString() },
-            entry = { release -> release.entry() },
-            onItemClick = onReleaseClick
-        )
+        LibraryTab.RELEASES -> {
+            val items = releases.collectAsLazyPagingItems()
+            PagedMediaItems(
+                items = items,
+                view = view,
+                emptyText = emptyText(isFiltered, R.string.empty_releases),
+                key = { it.id.toString() },
+                entry = { release -> release.entry() },
+                onItemClick = { index -> items.peek(index)?.let { onOpenRelease(it.id) } }
+            )
+        }
 
-        LibraryTab.PLAYLISTS -> PagedMediaItems(
-            items = playlists,
-            view = view,
-            emptyText = emptyText(isFiltered, R.string.empty_playlists),
-            key = { it.id.toString() },
-            entry = { playlist -> playlist.entry(unavailable) },
-            onItemClick = onPlaylistClick
-        )
+        LibraryTab.PLAYLISTS -> {
+            val items = playlists.collectAsLazyPagingItems()
+            PagedMediaItems(
+                items = items,
+                view = view,
+                emptyText = emptyText(isFiltered, R.string.empty_playlists),
+                key = { it.id.toString() },
+                entry = { playlist -> playlist.entry(unavailable) },
+                onItemClick = { index -> items.peek(index)?.let { onOpenPlaylist(it.id) } }
+            )
+        }
 
-        LibraryTab.ARTISTS -> PagedMediaItems(
-            items = artists,
-            view = view,
-            emptyText = emptyText(isFiltered, R.string.empty_artists),
-            key = { it.id.toString() },
-            entry = { artist -> artist.entry() },
-            onItemClick = onArtistClick
-        )
+        LibraryTab.ARTISTS -> {
+            val items = artists.collectAsLazyPagingItems()
+            PagedMediaItems(
+                items = items,
+                view = view,
+                emptyText = emptyText(isFiltered, R.string.empty_artists),
+                key = { it.id.toString() },
+                entry = { artist -> artist.entry() },
+                onItemClick = { index -> items.peek(index)?.let { onOpenArtist(it.id) } }
+            )
+        }
 
         LibraryTab.FAVORITES -> PagedMediaItems(
-            items = favorites,
+            items = favorites.collectAsLazyPagingItems(),
             view = view,
             emptyText = emptyText(isFiltered, R.string.empty_favorites),
             key = { it.id.toString() },
@@ -377,6 +346,15 @@ private fun LibraryContent(
                     onAddToPlaylistClick = { onAddToPlaylist(song) }
                 )
             }
+        )
+
+        LibraryTab.DOWNLOADS -> PagedMediaItems(
+            items = downloads.collectAsLazyPagingItems(),
+            view = view,
+            emptyText = emptyText(isFiltered, R.string.empty_downloads),
+            key = { it.id.toString() },
+            entry = { song -> song.entry(uiState.downloadProgress[song.id]) },
+            onItemClick = onDownloadClick
         )
     }
 }
@@ -425,20 +403,7 @@ private fun LibraryTab.label(): Int = when (this) {
     LibraryTab.PLAYLISTS -> R.string.playlists
     LibraryTab.ARTISTS -> R.string.artists
     LibraryTab.FAVORITES -> R.string.favorites
-}
-
-@StringRes
-private fun LibrarySort.label(isPlaylist: Boolean): Int = when (this) {
-    LibrarySort.RECENT -> R.string.sort_recent
-    LibrarySort.NAME -> R.string.sort_name
-    LibrarySort.ARTIST -> if (isPlaylist) R.string.sort_owner else R.string.sort_artist
-    LibrarySort.DOWNLOADED -> R.string.sort_downloaded
-}
-
-@StringRes
-private fun ArtistSort.label(): Int = when (this) {
-    ArtistSort.RECENT -> R.string.sort_recent
-    ArtistSort.NAME -> R.string.sort_name
+    LibraryTab.DOWNLOADS -> R.string.downloads
 }
 
 @Preview(name = "Library Light", uiMode = Configuration.UI_MODE_NIGHT_NO)
@@ -449,6 +414,7 @@ private fun LibraryScreenPreview() {
         Release(
             id = Uuid.random(),
             title = "First Light",
+            songCount = 8,
             releaseType = ReleaseType.ALBUM,
             releaseDate = LocalDate(2026, 1, 1),
             coverUrl = null,
@@ -458,6 +424,7 @@ private fun LibraryScreenPreview() {
         Release(
             id = Uuid.random(),
             title = "Night Drive",
+            songCount = 1,
             releaseType = ReleaseType.SINGLE,
             releaseDate = LocalDate(2026, 2, 1),
             coverUrl = null,
@@ -469,13 +436,13 @@ private fun LibraryScreenPreview() {
     NhajcTheme(darkTheme = isSystemInDarkTheme()) {
         LibraryScreen(
             uiState = LibraryUiState(),
-            releases = flowOf(PagingData.from(sampleReleases)).collectAsLazyPagingItems(),
-            playlists = flowOf(PagingData.empty<Playlist>()).collectAsLazyPagingItems(),
-            artists = flowOf(PagingData.empty<ArtistSummary>()).collectAsLazyPagingItems(),
-            favorites = flowOf(PagingData.empty<Song>()).collectAsLazyPagingItems(),
+            releases = flowOf(PagingData.from(sampleReleases)),
+            playlists = flowOf(PagingData.empty<Playlist>()),
+            artists = flowOf(PagingData.empty<ArtistSummary>()),
+            favorites = flowOf(PagingData.empty<Song>()),
+            downloads = flowOf(PagingData.empty<Song>()),
             onTabSelect = {},
             onSortChange = {},
-            onArtistSortChange = {},
             onViewChange = {},
             onSearchOpen = {},
             onSearchClose = {},
@@ -486,8 +453,8 @@ private fun LibraryScreenPreview() {
             onNewPlaylistDismiss = {},
             onCreatePlaylist = {},
             onFavoriteClick = {},
+            onDownloadClick = {},
             onOpenSettings = {},
-            onOpenDownloads = {},
             onOpenArtist = {},
             onOpenRelease = {},
             onOpenPlaylist = {}

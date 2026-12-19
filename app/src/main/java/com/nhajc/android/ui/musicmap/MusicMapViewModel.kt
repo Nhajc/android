@@ -2,14 +2,10 @@ package com.nhajc.android.ui.musicmap
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.MusicArtistLink
-import com.nhajc.android.data.model.MusicMapCandidate
-import com.nhajc.android.data.model.MusicMapDetail
-import com.nhajc.android.data.model.MusicMapOverview
-import com.nhajc.android.data.model.MusicMapPreferences
-import com.nhajc.android.data.model.MusicRegion
+import com.nhajc.android.data.model.MusicMapArtistLink
+import com.nhajc.android.data.model.MusicMapAssignmentCandidate
+import com.nhajc.android.data.model.MusicMapError
+import com.nhajc.android.data.model.MusicMapException
 import com.nhajc.android.data.model.UserRole
 import com.nhajc.android.data.repository.MusicMapRepository
 import com.nhajc.android.data.repository.UserRepository
@@ -26,31 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-
-data class MusicMapUiState(
-    val regions: List<MusicRegion> = emptyList(),
-    val selected: String = "VN",
-    val days: Int = 7,
-    val listMode: Boolean = false,
-    val query: String = "",
-    val tab: Int = 0,
-    val overview: MusicMapOverview? = null,
-    val detail: MusicMapDetail? = null,
-    val preferences: MusicMapPreferences? = null,
-    val preferencesOpen: Boolean = false,
-    val loading: Boolean = false,
-    val busy: Boolean = false,
-    val error: AppError? = null,
-    val isAdmin: Boolean = false,
-    val candidateType: String = "artist",
-    val candidateQuery: String = "",
-    val candidates: List<MusicMapCandidate> = emptyList(),
-    val searching: Boolean = false,
-    val editorArtist: MusicMapCandidate? = null,
-    val editorLink: Uuid? = null,
-    val editorKind: String = "BASE",
-    val editorNote: String = ""
-)
 
 @HiltViewModel
 class MusicMapViewModel @Inject constructor(
@@ -76,8 +47,8 @@ class MusicMapViewModel @Inject constructor(
             refresh()
         }
         viewModelScope.launch {
-            repository.preferences.collect { pref ->
-                mutable.update { it.copy(preferences = pref) }
+            repository.settings.collect { settings ->
+                mutable.update { it.copy(settings = settings) }
             }
         }
         viewModelScope.launch {
@@ -124,9 +95,9 @@ class MusicMapViewModel @Inject constructor(
                 val detail = try {
                     repository.detail(selected, days, overview.snapshotId)
                 } catch (
-                    error: AppException
+                    error: MusicMapException
                 ) {
-                    if (error.error != AppError.CONFLICT) throw error
+                    if (error.error != MusicMapError.CONFLICT) throw error
                     overview = repository.overview(days)
                     repository.detail(selected, days, overview.snapshotId)
                 }
@@ -145,13 +116,13 @@ class MusicMapViewModel @Inject constructor(
         }
     }
 
-    fun preferences(open: Boolean) {
+    fun setSettingsOpen(open: Boolean) {
         if (state.value.busy) return
-        mutable.update { it.copy(preferencesOpen = open, error = null) }
+        mutable.update { it.copy(settingsOpen = open, error = null) }
         if (open) {
             viewModelScope.launch {
                 try {
-                    repository.refreshPreferences()
+                    repository.refreshSettings()
                 } catch (
                     error: CancellationException
                 ) {
@@ -163,9 +134,9 @@ class MusicMapViewModel @Inject constructor(
         }
     }
 
-    fun savePreferences(enabled: Boolean, code: String?) = operation {
-        repository.setPreferences(enabled, code)
-        mutable.update { it.copy(preferencesOpen = false) }
+    fun saveSettings(enabled: Boolean, code: String?) = operation {
+        repository.setSettings(enabled, code)
+        mutable.update { it.copy(settingsOpen = false) }
     }
 
     fun play(index: Int) {
@@ -202,7 +173,7 @@ class MusicMapViewModel @Inject constructor(
         }
     }
 
-    fun editArtist(candidate: MusicMapCandidate?, link: MusicArtistLink? = null) {
+    fun editArtist(candidate: MusicMapAssignmentCandidate?, link: MusicMapArtistLink? = null) {
         if (state.value.busy) return
         mutable.update {
             it.copy(
@@ -281,4 +252,4 @@ class MusicMapViewModel @Inject constructor(
     }
 }
 
-private fun Exception.asMapError() = (this as? AppException)?.error ?: AppError.SERVER
+private fun Exception.asMapError() = (this as? MusicMapException)?.error ?: MusicMapError.SERVER

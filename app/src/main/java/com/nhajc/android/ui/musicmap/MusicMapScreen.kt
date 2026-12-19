@@ -55,11 +55,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.nhajc.android.R
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.MusicMapCandidate
+import com.nhajc.android.data.model.MusicMapAssignmentCandidate
 import com.nhajc.android.data.repository.searchText
 import com.nhajc.android.ui.common.CoverImage
-import com.nhajc.android.ui.common.message
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
@@ -97,7 +95,7 @@ fun MusicMapRoute(
                 }
             },
             actions = {
-                IconButton(onClick = { viewModel.preferences(true) }, enabled = !state.busy) {
+                IconButton(onClick = { viewModel.setSettingsOpen(true) }, enabled = !state.busy) {
                     Icon(Icons.Outlined.Settings, stringResource(R.string.music_map_contribution))
                 }
                 IconButton(onClick = viewModel::refresh, enabled = !state.busy && !state.loading) {
@@ -181,15 +179,7 @@ fun MusicMapRoute(
             state.error?.let { error ->
                 item {
                     Text(
-                        stringResource(
-                            if (error ==
-                                AppError.CONFLICT
-                            ) {
-                                R.string.music_map_conflict
-                            } else {
-                                error.message()
-                            }
-                        ),
+                        stringResource(error.message()),
                         color = MaterialTheme.colorScheme.error
                     )
                     TextButton(enabled = !state.busy && !state.loading, onClick = viewModel::refresh) {
@@ -198,7 +188,7 @@ fun MusicMapRoute(
                 }
             }
             item {
-                val title = state.detail?.region?.name ?: state.regions.firstOrNull { it.code == state.selected }?.name
+                val title = state.detail?.regionName ?: state.regions.firstOrNull { it.code == state.selected }?.name
                     ?: stringResource(R.string.music_map_all_vietnam)
                 Text(title, style = MaterialTheme.typography.headlineSmall)
                 state.detail?.let { detail ->
@@ -216,8 +206,8 @@ fun MusicMapRoute(
                         )
                     }
                 }
-                if (state.preferences?.usable(Clock.System.now()) != true) {
-                    TextButton(enabled = !state.busy, onClick = { viewModel.preferences(true) }) {
+                if (state.settings?.canContributeAt(Clock.System.now()) != true) {
+                    TextButton(enabled = !state.busy, onClick = { viewModel.setSettingsOpen(true) }) {
                         Text(stringResource(R.string.music_map_help_contribute))
                     }
                 }
@@ -343,7 +333,7 @@ fun MusicMapRoute(
                             Text(link.artist.name, Modifier.weight(1f))
                             TextButton(enabled = !state.busy, onClick = {
                                 viewModel.editArtist(
-                                    MusicMapCandidate(link.artist.id, link.artist.name, link.artist.avatarUrl),
+                                    MusicMapAssignmentCandidate(link.artist.id, link.artist.name),
                                     link
                                 )
                             }) {
@@ -402,7 +392,7 @@ fun MusicMapRoute(
             item { TextButton(onClick = { credits = true }) { Text(stringResource(R.string.music_map_credits)) } }
         }
     }
-    if (state.preferencesOpen) MusicMapPreferencesDialog(state, viewModel)
+    if (state.settingsOpen) MusicMapSettingsDialog(state, viewModel)
     state.editorArtist?.let { candidate ->
         AlertDialog(
             onDismissRequest = { viewModel.editArtist(null) },
@@ -436,15 +426,7 @@ fun MusicMapRoute(
                     )
                     state.error?.let {
                         Text(
-                            stringResource(
-                                if (it ==
-                                    AppError.CONFLICT
-                                ) {
-                                    R.string.music_map_conflict
-                                } else {
-                                    it.message()
-                                }
-                            ),
+                            stringResource(it.message()),
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -476,12 +458,12 @@ fun MusicMapRoute(
 }
 
 @Composable
-private fun MusicMapPreferencesDialog(state: MusicMapUiState, viewModel: MusicMapViewModel) {
-    var enabled by remember(state.preferences?.epoch) { mutableStateOf(state.preferences?.enabled == true) }
-    var code by remember(state.preferences?.confirmationId) { mutableStateOf(state.preferences?.regionCode) }
+private fun MusicMapSettingsDialog(state: MusicMapUiState, viewModel: MusicMapViewModel) {
+    var enabled by remember(state.settings?.epoch) { mutableStateOf(state.settings?.enabled == true) }
+    var code by remember(state.settings?.confirmationId) { mutableStateOf(state.settings?.regionCode) }
     var query by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = { viewModel.preferences(false) },
+        onDismissRequest = { viewModel.setSettingsOpen(false) },
         title = { Text(stringResource(R.string.music_map_contribution)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -525,11 +507,11 @@ private fun MusicMapPreferencesDialog(state: MusicMapUiState, viewModel: MusicMa
         confirmButton = {
             TextButton(
                 enabled = !state.busy && (!enabled || code != null),
-                onClick = { viewModel.savePreferences(enabled, code) }
+                onClick = { viewModel.saveSettings(enabled, code) }
             ) { Text(stringResource(R.string.manage_save)) }
         },
         dismissButton = {
-            TextButton(enabled = !state.busy, onClick = { viewModel.preferences(false) }) {
+            TextButton(enabled = !state.busy, onClick = { viewModel.setSettingsOpen(false) }) {
                 Text(stringResource(R.string.cancel))
             }
         }

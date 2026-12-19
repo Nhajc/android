@@ -54,7 +54,6 @@ import com.nhajc.android.ui.admin.AdminRoute
 import com.nhajc.android.ui.artist.ArtistScreen
 import com.nhajc.android.ui.auth.LoginScreen
 import com.nhajc.android.ui.auth.RegisterScreen
-import com.nhajc.android.ui.downloads.DownloadsScreen
 import com.nhajc.android.ui.home.HomeScreen
 import com.nhajc.android.ui.library.LibraryScreen
 import com.nhajc.android.ui.musicmap.MusicMapRoute
@@ -90,9 +89,6 @@ data object SettingsNavKey : NavKey
 
 @Serializable
 data object AdminNavKey : NavKey
-
-@Serializable
-data object DownloadsNavKey : NavKey
 
 @Serializable
 data object PlayerNavKey : NavKey
@@ -153,7 +149,7 @@ fun MainNavigation(searchRepository: SearchRepository, viewModel: MainNavigation
 }
 
 @Composable
-internal fun MainNavigationContent(searchRepository: SearchRepository, isAdmin: Boolean) {
+private fun MainNavigationContent(searchRepository: SearchRepository, isAdmin: Boolean) {
     val backStack = rememberNavBackStack(HomeNavKey)
     var adminBusy by remember { mutableStateOf(false) }
     val destinations = TopLevelDestination.entries.filter { destination ->
@@ -255,15 +251,10 @@ internal fun MainNavigationContent(searchRepository: SearchRepository, isAdmin: 
                 entry<LibraryNavKey>(metadata = fadeThroughMetadata()) {
                     LibraryScreen(
                         onOpenSettings = { backStack.add(SettingsNavKey) },
-                        onOpenDownloads = { backStack.add(DownloadsNavKey) },
                         onOpenArtist = { id -> backStack.add(ArtistNavKey(id)) },
                         onOpenRelease = { id -> backStack.add(ReleaseNavKey(id)) },
                         onOpenPlaylist = { id -> backStack.add(PlaylistNavKey(id)) }
                     )
-                }
-
-                entry<DownloadsNavKey> {
-                    DownloadsScreen(onBack = { backStack.removeLastOrNull() })
                 }
 
                 entry<SettingsNavKey> {

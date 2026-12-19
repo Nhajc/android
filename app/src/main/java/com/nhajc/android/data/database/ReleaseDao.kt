@@ -22,13 +22,14 @@ interface ReleaseDao {
     @Query("SELECT * FROM Releases WHERE id IN (:ids)")
     suspend fun existing(ids: List<Uuid>): List<ReleaseEntity>
 
+    @Transaction
     @Query(
         """
         SELECT r.* FROM Releases r JOIN ReleaseArtists ra ON ra.releaseId = r.id
         WHERE ra.artistId = :artistId ORDER BY r.releaseDate DESC, r.id
         """
     )
-    fun observeDiscography(artistId: Uuid): Flow<List<ReleaseEntity>>
+    fun observeDiscography(artistId: Uuid): Flow<List<ReleaseWithArtists>>
 
     @Query("DELETE FROM ReleaseArtists WHERE artistId = :artistId AND releaseId NOT IN (:ids)")
     suspend fun removeStaleDiscographyCredits(artistId: Uuid, ids: List<Uuid>)

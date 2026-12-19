@@ -1,38 +1,35 @@
 package com.nhajc.android.data.model
 
+import kotlin.uuid.Uuid
+
+enum class ItemType {
+    RELEASE,
+    PLAYLIST,
+    SONG,
+    ARTIST
+}
+
 enum class SearchError {
     NETWORK,
-    UNAUTHORIZED,
+    SESSION_ENDED,
     INVALID_QUERY,
     INVALID_RESPONSE,
     SERVER,
     UNKNOWN
 }
 
-// Presentation models deliberately contain no network DTOs or database entities.
-data class SearchItemViewModel(
-    val id: String,
-    val category: ItemType,
-    val title: String,
-    val imageUrl: String? = null,
-    val artists: List<String> = emptyList(),
-    val ownerName: String? = null,
-    val releaseTitle: String? = null,
-    val durationSeconds: Int? = null,
-    val songCount: Int? = null,
-    val song: Song? = null
-)
+class SearchException(val error: SearchError, cause: Throwable? = null) : Exception(error.name, cause)
 
-data class SearchPageViewModel(val items: List<SearchItemViewModel>, val page: Int, val hasNext: Boolean)
+sealed interface SearchItem {
+    val id: Uuid
+    val title: String
+    val imageUrl: String?
+}
 
-data class SearchViewModel(
-    val query: String = "",
-    val category: ItemType? = null,
-    val items: List<SearchItemViewModel> = emptyList(),
-    val isLoading: Boolean = false,
-    val isLoadingMore: Boolean = false,
-    val hasSearched: Boolean = false,
-    val page: Int = 0,
-    val hasNext: Boolean = false,
-    val error: SearchError? = null
-)
+val SearchItem.category: ItemType
+    get() = when (this) {
+        is ArtistSummary -> ItemType.ARTIST
+        is Release -> ItemType.RELEASE
+        is Playlist -> ItemType.PLAYLIST
+        is Song -> ItemType.SONG
+    }

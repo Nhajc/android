@@ -8,12 +8,10 @@ import com.nhajc.android.data.database.model.PlaylistInfo
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.asModel
-import com.nhajc.android.data.datastore.SessionDataStore
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.ArtistSummary
 import com.nhajc.android.data.model.Playlist
 import com.nhajc.android.data.model.PlaylistEdit
+import com.nhajc.android.data.model.PlaylistError
+import com.nhajc.android.data.model.PlaylistException
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.PlaylistApi
@@ -42,7 +40,7 @@ class PlaylistRepository @Inject constructor(
     private val libraryApi: LibraryApi,
     private val libraryRepository: LibraryRepository,
     private val database: AppDatabase,
-    private val session: SessionDataStore,
+    private val session: AccountSession,
     @ApplicationContext private val context: Context,
     private val artwork: OfflineArtwork
 ) {
@@ -58,16 +56,16 @@ class PlaylistRepository @Inject constructor(
     fun ownedPlaylists(ownerId: Uuid): Flow<List<Playlist>> =
         playlistDao.observeOwned(ownerId).map { playlists -> playlists.map { it.asModel() } }
 
-    suspend fun refresh(id: Uuid) = session.withAccount {
+    suspend fun refresh(id: Uuid) = session.withAccount(::sessionEnded) {
         val playlist = call { playlistApi.getPlaylist(id) }
 
         store(playlist)
     }
 
-    suspend fun create(title: String, firstSong: Song? = null): Uuid = session.withAccount {
+    suspend fun create(title: String, firstSong: Song? = null): Uuid = session.withAccount(::sessionEnded) {
         val songIds = listOfNotNull(firstSong?.id)
         val request = PlaylistRequest(title = title, isPrivate = false, songIds = songIds)
-        val playlist = call(conflict = AppError.PLAYLIST_LIMIT) {
+        val playlist = call(conflict = PlaylistError.LIMIT_REACHED) {
             playlistApi.createPlaylist(request, null)
         }
 
@@ -79,8 +77,8 @@ class PlaylistRepository @Inject constructor(
         playlist.id
     }
 
-    suspend fun addSong(playlistId: Uuid, song: Song) = session.withAccount {
-        call(conflict = AppError.PLAYLIST_FULL) { playlistApi.addSong(playlistId, song.id) }
+    suspend fun addSong(playlistId: Uuid, song: Song) = session.withAccount(::sessionEnded) {
+        call(conflict = PlaylistError.FULL) { playlistApi.addSong(playlistId, song.id) }
 
         database.withWriteTransaction {
             database.cacheSongsIfMissing(listOf(song))
@@ -88,7 +86,7 @@ class PlaylistRepository @Inject constructor(
         }
     }
 
-    suspend fun setSaved(id: Uuid, isSaved: Boolean) = session.withAccount {
+    suspend fun setSaved(id: Uuid, isSaved: Boolean) = session.withAccount(::sessionEnded) {
         if (isSaved) {
             call { libraryApi.savePlaylist(id) }
             playlistDao.markSaved(id, Clock.System.now())
@@ -98,43 +96,37 @@ class PlaylistRepository @Inject constructor(
         }
     }
 
-    suspend fun beginEdit(id: Uuid): PlaylistEdit = session.withAccount {
+    suspend fun beginEdit(id: Uuid): PlaylistEdit = session.withAccount(::sessionEnded) {
         val response = call { playlistApi.getPlaylist(id) }
         store(response)
         PlaylistEdit(
             response.title,
             response.isPrivate,
             response.coverUrl,
-            response.songs.map { song ->
-                Song(
-                    song.id, song.title, song.trackNumber, song.durationSeconds,
-                    song.artists.map { ArtistSummary(it.id, it.name, it.avatarUrl) }, song.releaseId, song.releaseTitle,
-                    song.coverUrl, song.lastActivityAt, song.favoritedAt
-                )
-            },
+            response.songs.map { it.asModel() },
             response.updatedAt
         )
     }
 
-    suspend fun updateFull(id: Uuid, draft: PlaylistEdit) = session.withAccount {
+    suspend fun updateFull(id: Uuid, draft: PlaylistEdit) = session.withAccount(::sessionEnded) {
         val title = draft.title.trim()
         if (title.length !in 1..255 || draft.songs.size > 1000 ||
             draft.songs.map { it.id }.distinct().size != draft.songs.size
         ) {
-            throw AppException(AppError.INVALID_INPUT)
+            throw PlaylistException(PlaylistError.INVALID_INPUT)
         }
         val file = try {
             draft.image?.let { readCover(it) }
         } catch (
             exception: IOException
         ) {
-            throw AppException(AppError.INVALID_AVATAR, exception)
+            throw PlaylistException(PlaylistError.INVALID_IMAGE, exception)
         } catch (
             exception: SecurityException
         ) {
-            throw AppException(AppError.INVALID_AVATAR, exception)
+            throw PlaylistException(PlaylistError.INVALID_IMAGE, exception)
         }
-        val summary = call(conflict = AppError.CONFLICT) {
+        val summary = call(conflict = PlaylistError.CONFLICT) {
             playlistApi.updatePlaylist(
                 id,
                 PlaylistRequest(title, draft.isPrivate, draft.songs.map { it.id }, draft.updatedAt),
@@ -144,12 +136,12 @@ class PlaylistRepository @Inject constructor(
         store(summary, draft.songs.map { it.id })
     }
 
-    suspend fun saveCopy(id: Uuid): Uuid = session.withAccount { accountId ->
-        val original = playlist(id).first() ?: throw AppException(AppError.NOT_FOUND)
+    suspend fun saveCopy(id: Uuid): Uuid = session.withAccount(::sessionEnded) { accountId ->
+        val original = playlist(id).first() ?: throw PlaylistException(PlaylistError.NOT_FOUND)
         val request = PlaylistRequest(original.title.take(245) + " (copy)", true, playlistDao.songIds(id))
         val cover = artwork.cachedCover(accountId, original.coverUrl)
         val file = cover?.asPart()
-        val (response, songIds) = call(conflict = AppError.PLAYLIST_LIMIT) {
+        val (response, songIds) = call(conflict = PlaylistError.LIMIT_REACHED) {
             createPlaylistCopy(request, libraryRepository::removeUnavailableSongs) {
                 playlistApi.createPlaylist(it, file)
             }
@@ -174,23 +166,23 @@ class PlaylistRepository @Inject constructor(
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (output.size() + count > 5 * 1024 * 1024) throw AppException(AppError.INVALID_AVATAR)
+                    if (output.size() + count > 5 * 1024 * 1024) throw PlaylistException(PlaylistError.INVALID_IMAGE)
                     output.write(buffer, 0, count)
                 }
                 output.toByteArray()
             }
-                ?: throw AppException(AppError.INVALID_AVATAR)
-            if (bytes.size > 5 * 1024 * 1024 || bytes.isEmpty()) throw AppException(AppError.INVALID_AVATAR)
+                ?: throw PlaylistException(PlaylistError.INVALID_IMAGE)
+            if (bytes.size > 5 * 1024 * 1024 || bytes.isEmpty()) throw PlaylistException(PlaylistError.INVALID_IMAGE)
             val mime = context.contentResolver.getType(uri)?.takeIf { it == "image/png" || it == "image/jpeg" }
-                ?: throw AppException(AppError.INVALID_AVATAR)
+                ?: throw PlaylistException(PlaylistError.INVALID_IMAGE)
             okhttp3.MultipartBody.Part.createFormData("file", "cover", bytes.toRequestBody(mime.toMediaType()))
         }
 
-    suspend fun removeUnavailable(id: Uuid) = session.withAccount {
+    suspend fun removeUnavailable(id: Uuid) = session.withAccount(::sessionEnded) {
         playlistDao.deleteUnavailable(id)
     }
 
-    suspend fun delete(id: Uuid) = session.withAccount {
+    suspend fun delete(id: Uuid) = session.withAccount(::sessionEnded) {
         call { libraryApi.removePlaylist(id) }
 
         playlistDao.delete(id)
@@ -240,25 +232,30 @@ class PlaylistRepository @Inject constructor(
         }
     }
 
-    private suspend fun <T> call(conflict: AppError = AppError.SERVER, block: suspend () -> T): T = networkCall(
-        httpError = { error ->
-            AppException(
-                when (error.code()) {
-                    400 -> AppError.INVALID_INPUT
-                    401 -> AppError.SESSION_ENDED
-                    403 -> AppError.FORBIDDEN
-                    404 -> AppError.NOT_FOUND
-                    409 -> conflict
-                    else -> AppError.SERVER
-                },
-                error
-            )
-        },
-        block = block
-    )
+    private fun sessionEnded() = PlaylistException(PlaylistError.SESSION_ENDED)
+
+    private suspend fun <T> call(conflict: PlaylistError = PlaylistError.SERVER, block: suspend () -> T): T =
+        networkCall(
+            httpError = { error ->
+                PlaylistException(
+                    when (error.code()) {
+                        400 -> PlaylistError.INVALID_INPUT
+                        401 -> PlaylistError.SESSION_ENDED
+                        403 -> PlaylistError.FORBIDDEN
+                        404 -> PlaylistError.NOT_FOUND
+                        409 -> conflict
+                        else -> PlaylistError.SERVER
+                    },
+                    error
+                )
+            },
+            networkError = { PlaylistException(PlaylistError.NETWORK, it) },
+            serializationError = { PlaylistException(PlaylistError.INVALID_RESPONSE, it) },
+            block = block
+        )
 }
 
-internal suspend fun createPlaylistCopy(
+private suspend fun createPlaylistCopy(
     request: PlaylistRequest,
     removeUnavailableSongs: suspend (Set<Uuid>) -> Unit,
     create: suspend (PlaylistRequest) -> PlaylistSummaryResponse
@@ -268,7 +265,7 @@ internal suspend fun createPlaylistCopy(
         if (missing.isEmpty() || !songIds.toSet().containsAll(missing)) throw exception
         removeUnavailableSongs(missing)
         val remaining = songIds.filterNot { it in missing }
-        if (remaining.isEmpty()) throw AppException(AppError.PLAYLIST_SONGS_UNAVAILABLE, exception)
+        if (remaining.isEmpty()) throw PlaylistException(PlaylistError.SONGS_UNAVAILABLE, exception)
         return remaining
     }
 
@@ -299,7 +296,7 @@ private fun HttpException.missingSongIds(): Set<Uuid> {
     }
 }
 
-internal fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
+fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
     id,
     title,
     searchText(title),
@@ -311,7 +308,7 @@ internal fun PlaylistSummaryResponse.asInfo() = PlaylistInfo(
     savedAt
 )
 
-internal fun PlaylistResponse.asInfo() = PlaylistInfo(
+fun PlaylistResponse.asInfo() = PlaylistInfo(
     id = id,
     title = title,
     searchTitle = searchText(title),

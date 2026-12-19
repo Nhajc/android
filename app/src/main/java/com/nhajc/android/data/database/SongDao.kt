@@ -15,7 +15,6 @@ import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.SongWithArtists
 import com.nhajc.android.data.database.model.SyncRow
 import com.nhajc.android.data.model.AudioQuality
-import com.nhajc.android.data.model.DownloadSort
 import com.nhajc.android.data.model.LibrarySort
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -202,7 +201,7 @@ interface SongDao {
           id
         """
     )
-    fun downloads(query: String?, sort: DownloadSort): PagingSource<Int, SongWithArtists>
+    fun downloads(query: String?, sort: LibrarySort): PagingSource<Int, SongWithArtists>
 
     @Transaction
     @Query(
@@ -217,7 +216,7 @@ interface SongDao {
           id
         """
     )
-    suspend fun downloadList(query: String?, sort: DownloadSort): List<SongWithArtists>
+    suspend fun downloadList(query: String?, sort: LibrarySort): List<SongWithArtists>
 
     @Query(
         """
@@ -226,7 +225,7 @@ interface SongDao {
           AND fileQuality IS NULL
           AND downloadChoice = 'INHERIT'
           AND id NOT IN (SELECT songId FROM PlaylistSongs)
-          AND id NOT IN (SELECT songId FROM QueueSongs)
+          AND id NOT IN (SELECT songId FROM QueuedSongs)
           AND releaseId NOT IN (
               SELECT id FROM Releases WHERE savedAt IS NOT NULL OR downloadedAt IS NOT NULL
           )

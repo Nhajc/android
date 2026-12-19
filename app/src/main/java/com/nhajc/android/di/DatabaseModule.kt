@@ -1,0 +1,35 @@
+package com.nhajc.android.di
+
+import android.content.Context
+import androidx.room3.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.nhajc.android.data.database.AppDatabase
+import com.nhajc.android.data.database.AppDatabaseMigration
+import com.nhajc.android.data.database.ArtistDao
+import com.nhajc.android.data.database.MusicMapDao
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+    @Provides
+    @Singleton
+    fun database(@ApplicationContext context: Context): AppDatabase =
+        Room.databaseBuilder(context, AppDatabase::class.java, "nhajc.db")
+            .setDriver(BundledSQLiteDriver())
+            .addMigrations(*AppDatabaseMigration().all)
+            .build()
+
+    @Provides
+    @Singleton
+    fun artistDao(database: AppDatabase): ArtistDao = database.artistDao()
+
+    @Provides
+    @Singleton
+    fun musicMapDao(database: AppDatabase): MusicMapDao = database.musicMapDao()
+}

@@ -3,11 +3,11 @@ package com.nhajc.android.ui.playlist
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.PlaySource
-import com.nhajc.android.data.model.PlaySourceType
+import com.nhajc.android.data.model.CollectionType
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.model.PlaylistEdit
+import com.nhajc.android.data.model.PlaylistError
+import com.nhajc.android.data.model.PlaylistException
 import com.nhajc.android.data.model.Song
 import com.nhajc.android.data.repository.DownloadRepository
 import com.nhajc.android.data.repository.LibraryRepository
@@ -65,15 +65,15 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun refresh() {
-        state.update { it.copy(error = null) }
+        state.update { it.copy(error = null, favoriteError = null) }
 
         viewModelScope.launch {
             try {
                 if (playlistRepository.playlist(playlistId).first()?.isRemoteRemoved != true) {
                     playlistRepository.refresh(playlistId)
                 }
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: PlaylistException) {
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             }
         }
     }
@@ -81,7 +81,7 @@ class PlaylistViewModel @AssistedInject constructor(
     fun onSongClick(index: Int) {
         val id = uiState.value.playlist?.id ?: return
         viewModelScope.launch {
-            playbackController.play(uiState.value.songs, index, PlaySource(PlaySourceType.PLAYLIST, id))
+            playbackController.play(uiState.value.songs, index, CollectionType.PLAYLIST, id)
         }
     }
 
@@ -92,7 +92,7 @@ class PlaylistViewModel @AssistedInject constructor(
     fun onShuffleClick() {
         val id = uiState.value.playlist?.id ?: return
         viewModelScope.launch {
-            playbackController.shuffle(uiState.value.songs, PlaySource(PlaySourceType.PLAYLIST, id))
+            playbackController.shuffle(uiState.value.songs, CollectionType.PLAYLIST, id)
         }
     }
 
@@ -104,7 +104,7 @@ class PlaylistViewModel @AssistedInject constructor(
             return
         }
 
-        state.update { it.copy(isUpdatingSave = true, error = null) }
+        state.update { it.copy(isUpdatingSave = true, error = null, favoriteError = null) }
 
         viewModelScope.launch {
             try {
@@ -114,8 +114,8 @@ class PlaylistViewModel @AssistedInject constructor(
                 } else {
                     playlistRepository.setSaved(playlist.id, !playlist.isSaved)
                 }
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: PlaylistException) {
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             } finally {
                 state.update { it.copy(isUpdatingSave = false) }
             }
@@ -126,8 +126,8 @@ class PlaylistViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 libraryRepository.setFavorite(song, !song.isFavorited)
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: LibraryException) {
+                state.update { it.copy(error = null, favoriteError = exception.error) }
             }
         }
     }
@@ -149,8 +149,8 @@ class PlaylistViewModel @AssistedInject constructor(
                 }
 
                 downloadRepository.setPlaylistDownloaded(playlist.id, true)
-            } catch (exception: AppException) {
-                state.update { it.copy(error = exception.error) }
+            } catch (exception: PlaylistException) {
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             }
         }
     }
@@ -185,10 +185,10 @@ class PlaylistViewModel @AssistedInject constructor(
                 }
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (exception: AppException) {
+            } catch (exception: PlaylistException) {
                 state.update { it.copy(editError = exception.error, loadingEdit = false) }
             } catch (_: Exception) {
-                state.update { it.copy(editError = AppError.SERVER, loadingEdit = false) }
+                state.update { it.copy(editError = PlaylistError.SERVER, loadingEdit = false) }
             }
         }
     }
@@ -213,15 +213,15 @@ class PlaylistViewModel @AssistedInject constructor(
 
     fun onCopyClick() {
         if (state.value.isSavingEdit) return
-        state.update { it.copy(isSavingEdit = true, error = null) }
+        state.update { it.copy(isSavingEdit = true, error = null, favoriteError = null) }
         viewModelScope.launch {
             try {
                 val copied = playlistRepository.saveCopy(playlistId)
                 state.update { it.copy(copiedId = copied) }
             } catch (
-                exception: AppException
+                exception: PlaylistException
             ) {
-                state.update { it.copy(error = exception.error) }
+                state.update { it.copy(error = exception.error, favoriteError = null) }
             } finally {
                 state.update { it.copy(isSavingEdit = false) }
             }
@@ -261,12 +261,12 @@ class PlaylistViewModel @AssistedInject constructor(
                 state.update { it.withClosedEditor() }
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (exception: AppException) {
+            } catch (exception: PlaylistException) {
                 state.update {
-                    it.copy(editError = exception.error, editNeedsReload = exception.error == AppError.CONFLICT)
+                    it.copy(editError = exception.error, editNeedsReload = exception.error == PlaylistError.CONFLICT)
                 }
             } catch (_: Exception) {
-                state.update { it.copy(editError = AppError.SERVER) }
+                state.update { it.copy(editError = PlaylistError.SERVER) }
             } finally {
                 state.update { it.copy(isSavingEdit = false) }
             }
@@ -302,14 +302,14 @@ class PlaylistViewModel @AssistedInject constructor(
             return
         }
 
-        state.update { it.copy(isDeleting = true, error = null) }
+        state.update { it.copy(isDeleting = true, error = null, favoriteError = null) }
 
         viewModelScope.launch {
             try {
                 playlistRepository.delete(playlistId)
                 state.update { it.copy(isDeleteOpen = false, isDeleted = true) }
-            } catch (exception: AppException) {
-                state.update { it.copy(isDeleteOpen = false, error = exception.error) }
+            } catch (exception: PlaylistException) {
+                state.update { it.copy(isDeleteOpen = false, error = exception.error, favoriteError = null) }
             } finally {
                 state.update { it.copy(isDeleting = false) }
             }
@@ -317,7 +317,7 @@ class PlaylistViewModel @AssistedInject constructor(
     }
 
     fun onErrorShown() {
-        state.update { it.copy(error = null) }
+        state.update { it.copy(error = null, favoriteError = null) }
     }
 
     @AssistedFactory

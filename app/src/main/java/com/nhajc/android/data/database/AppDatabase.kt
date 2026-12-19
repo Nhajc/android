@@ -9,7 +9,7 @@ import com.nhajc.android.data.database.model.ArtistEntity
 import com.nhajc.android.data.database.model.MusicMapEventEntity
 import com.nhajc.android.data.database.model.PlaylistEntity
 import com.nhajc.android.data.database.model.PlaylistSongCrossRef
-import com.nhajc.android.data.database.model.QueueItemEntity
+import com.nhajc.android.data.database.model.QueuedSongEntity
 import com.nhajc.android.data.database.model.ReleaseArtistCrossRef
 import com.nhajc.android.data.database.model.ReleaseEntity
 import com.nhajc.android.data.database.model.SongArtistCrossRef
@@ -26,10 +26,10 @@ import com.nhajc.android.data.database.model.UserEntity
         SongArtistCrossRef::class,
         PlaylistEntity::class,
         PlaylistSongCrossRef::class,
-        QueueItemEntity::class,
+        QueuedSongEntity::class,
         MusicMapEventEntity::class
     ],
-    version = 5
+    version = 6
 )
 @ColumnTypeConverters(Converters::class)
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)

@@ -54,11 +54,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.nhajc.android.R
-import com.nhajc.android.data.model.AppError
 import com.nhajc.android.ui.theme.NhajcTheme
 
 @Composable
-internal fun AuthContainer(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun AuthContainer(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
