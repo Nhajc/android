@@ -15,13 +15,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.nhajc.android.data.model.ThemeMode
 import com.nhajc.android.ui.common.LocalOfflineArtwork
 import com.nhajc.android.ui.navigation.AuthNavigation
 import com.nhajc.android.ui.navigation.MainNavigation
 import com.nhajc.android.ui.theme.NhajcTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -38,6 +42,12 @@ class MainActivity : ComponentActivity() {
         }
 
         keepSplashScreenWhileLoading()
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.observeMusicMapSync()
+            }
+        }
     }
 
     private fun keepSplashScreenWhileLoading() {
