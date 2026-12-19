@@ -2,19 +2,28 @@ package com.nhajc.android.data.model
 
 enum class LibrarySort { RECENT, NAME, ARTIST, DOWNLOADED }
 
-enum class ArtistSort { RECENT, NAME }
-
-enum class DownloadSort { RECENT, NAME, ARTIST }
-
-enum class LibraryTab { RELEASES, PLAYLISTS, FAVORITES, ARTISTS }
+enum class LibraryTab(val sortOptions: List<LibrarySort> = LibrarySort.entries) {
+    RELEASES,
+    PLAYLISTS,
+    FAVORITES,
+    DOWNLOADS(listOf(LibrarySort.RECENT, LibrarySort.NAME, LibrarySort.ARTIST)),
+    ARTISTS(listOf(LibrarySort.RECENT, LibrarySort.NAME))
+}
 
 enum class LibraryView { LIST, GRID, COVERS }
 
 data class LibrarySettings(
     val tab: LibraryTab = LibraryTab.RELEASES,
     val view: LibraryView = LibraryView.LIST,
-    val releaseSort: LibrarySort = LibrarySort.RECENT,
-    val playlistSort: LibrarySort = LibrarySort.RECENT,
-    val artistSort: ArtistSort = ArtistSort.RECENT,
-    val favoriteSort: LibrarySort = LibrarySort.RECENT
+    val sort: LibrarySort = LibrarySort.RECENT
 )
+
+enum class LibraryError {
+    INVALID_INPUT,
+    SESSION_ENDED,
+    NETWORK,
+    INVALID_RESPONSE,
+    SERVER
+}
+
+class LibraryException(val error: LibraryError, cause: Throwable? = null) : Exception(error.name, cause)

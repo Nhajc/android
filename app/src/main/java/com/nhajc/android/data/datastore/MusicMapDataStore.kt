@@ -1,70 +1,66 @@
 package com.nhajc.android.data.datastore
 
-import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import com.nhajc.android.data.network.model.MusicListenRequest
-import com.nhajc.android.data.network.model.MusicPreferencesResponse
-import com.nhajc.android.data.network.networkJson
-import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
+import com.nhajc.android.data.model.MusicMapSettings
+import java.io.IOException
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 
-private val Context.musicMapDataStore by preferencesDataStore(name = "music_map")
+class MusicMapDataStore(private val dataStore: DataStore<Preferences>) {
+    private val ownerIdKey = stringPreferencesKey("owner_id")
+    private val enabledKey = booleanPreferencesKey("enabled")
+    private val epochKey = stringPreferencesKey("epoch")
+    private val confirmationIdKey = stringPreferencesKey("confirmation_id")
+    private val regionCodeKey = stringPreferencesKey("region_code")
+    private val confirmedAtKey = stringPreferencesKey("confirmed_at")
+    private val expiresAtKey = stringPreferencesKey("expires_at")
 
-/** Small account-scoped settings and a durable hand-off to the Room outbox. */
-@Singleton
-class MusicMapDataStore @Inject constructor(@ApplicationContext context: Context) {
-    private val store = context.musicMapDataStore
-
-    private fun preferencesKey(owner: String) = stringPreferencesKey("preferences_$owner")
-
-    private fun pendingKey(owner: String) = stringPreferencesKey("pending_start_$owner")
-
-    fun observePreferences(owner: String) = store.data.map { values ->
-        values[preferencesKey(owner)]?.let { networkJson.decodeFromString<MusicPreferencesResponse>(it) }
+    private val preferences = dataStore.data.catch {
+        if (it !is IOException) throw it
+        emit(emptyPreferences())
     }
 
-    suspend fun preferences(owner: String) = observePreferences(owner).first()
+    fun observeSettings(owner: Uuid): Flow<MusicMapSettings?> = preferences.map { values ->
+        if (values[ownerIdKey] != owner.toString()) return@map null
 
-    suspend fun savePreferences(owner: String, response: MusicPreferencesResponse, reset: Boolean) {
-        store.edit { values ->
-            values[preferencesKey(owner)] = networkJson.encodeToString(response)
-            if (reset) values.remove(pendingKey(owner))
+        MusicMapSettings(
+            enabled = values[enabledKey] ?: false,
+            epoch = values[epochKey]?.let(Uuid::parse),
+            confirmationId = values[confirmationIdKey]?.let(Uuid::parse),
+            regionCode = values[regionCodeKey],
+            confirmedAt = values[confirmedAtKey]?.let(Instant::parse),
+            expiresAt = values[expiresAtKey]?.let(Instant::parse)
+        )
+    }.distinctUntilChanged()
+
+    suspend fun getSettings(owner: Uuid): MusicMapSettings? = observeSettings(owner).first()
+
+    suspend fun saveSettings(owner: Uuid, settings: MusicMapSettings) {
+        dataStore.edit { values ->
+            values.clear()
+            values[ownerIdKey] = owner.toString()
+            values[enabledKey] = settings.enabled
+            settings.epoch?.let { values[epochKey] = it.toString() }
+            settings.confirmationId?.let { values[confirmationIdKey] = it.toString() }
+            settings.regionCode?.let { values[regionCodeKey] = it }
+            settings.confirmedAt?.let { values[confirmedAtKey] = it.toString() }
+            settings.expiresAt?.let { values[expiresAtKey] = it.toString() }
         }
     }
 
-    // Called before the legacy Room tables are dropped. Retrying a migration is harmless.
-    internal suspend fun importPreferences(owner: String, payload: String) {
-        val response = networkJson.decodeFromString<MusicPreferencesResponse>(payload)
-        store.edit { values ->
-            if (values[preferencesKey(owner)] == null) {
-                values[preferencesKey(owner)] = networkJson.encodeToString(response)
-            }
-        }
-    }
-
-    suspend fun pendingStart(owner: String): MusicListenRequest? = store.data.first()[pendingKey(owner)]?.let {
-        networkJson.decodeFromString<MusicListenRequest>(it)
-    }
-
-    suspend fun savePendingStart(owner: String, event: MusicListenRequest) {
-        store.edit { it[pendingKey(owner)] = networkJson.encodeToString(event) }
-    }
-
-    suspend fun clearPendingStart(owner: String) {
-        store.edit { it.remove(pendingKey(owner)) }
-    }
-
-    suspend fun clear(owner: String) {
-        store.edit {
-            it.remove(preferencesKey(owner))
-            it.remove(pendingKey(owner))
+    suspend fun clear(owner: Uuid) {
+        dataStore.edit { values ->
+            if (values[ownerIdKey] == owner.toString()) values.clear()
         }
     }
 }

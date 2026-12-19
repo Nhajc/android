@@ -3,17 +3,19 @@ package com.nhajc.android.data.repository
 import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.ArtistEntity
-import com.nhajc.android.data.database.model.QueueItemEntity
+import com.nhajc.android.data.database.model.QueuedSongEntity
 import com.nhajc.android.data.database.model.SongArtistCrossRef
 import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.asModel
 import com.nhajc.android.data.datastore.QueueDataStore
-import com.nhajc.android.data.model.PlaySource
+import com.nhajc.android.data.model.CollectionType
+import com.nhajc.android.data.model.Queue
 import com.nhajc.android.data.model.QueueState
-import com.nhajc.android.data.model.SavedQueue
+import com.nhajc.android.data.model.QueuedSong
 import com.nhajc.android.data.model.Song
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -26,9 +28,10 @@ class QueueRepository @Inject constructor(
 
     fun observeSongs() = queueDao.observeSongs().map { rows -> rows.map { it.asModel() } }
 
-    suspend fun replace(songs: List<Song>, source: PlaySource?) {
+    suspend fun replace(songs: List<Song>, collectionType: CollectionType? = null, collectionId: Uuid? = null) {
+        require((collectionType == null) == (collectionId == null))
         val items = songs.mapIndexed { position, song ->
-            QueueItemEntity(position, song.id, source?.type, source?.id)
+            QueuedSongEntity(position, song.id, collectionType, collectionId)
         }
 
         database.withWriteTransaction {
@@ -41,18 +44,9 @@ class QueueRepository @Inject constructor(
         queueDataStore.setState(state)
     }
 
-    suspend fun songs(): List<Song> = observeSongs().first()
+    suspend fun songs(): List<QueuedSong> = observeSongs().first()
 
-    suspend fun saved(): SavedQueue {
-        val songs = songs()
-        val item = queueDao.firstItem()
-        val source = if (item?.sourceId != null && item.sourceType != null) {
-            PlaySource(item.sourceType, item.sourceId)
-        } else {
-            null
-        }
-        return SavedQueue(songs, queueDataStore.getState(), source)
-    }
+    suspend fun getQueue(): Queue = Queue(songs(), queueDataStore.getState())
 }
 
 // Call inside the transaction that stores the song's new membership or queue entry.

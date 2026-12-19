@@ -12,11 +12,9 @@ import com.nhajc.android.data.database.model.SongInfo
 import com.nhajc.android.data.database.model.UserEntity
 import com.nhajc.android.data.database.model.asModel
 import com.nhajc.android.data.datastore.LibraryDataStore
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
-import com.nhajc.android.data.model.ArtistSort
 import com.nhajc.android.data.model.ArtistSummary
-import com.nhajc.android.data.model.DownloadSort
+import com.nhajc.android.data.model.LibraryError
+import com.nhajc.android.data.model.LibraryException
 import com.nhajc.android.data.model.LibrarySort
 import com.nhajc.android.data.model.LibraryTab
 import com.nhajc.android.data.model.LibraryView
@@ -63,24 +61,12 @@ class LibraryRepository @Inject constructor(
     private val songDao = database.songDao()
 
     val librarySettings = libraryDataStore.librarySettings
-    val downloadSort = libraryDataStore.downloadSort
-    val downloadView = libraryDataStore.downloadView
 
     suspend fun setLibraryTab(tab: LibraryTab) = libraryDataStore.setLibraryTab(tab)
 
     suspend fun setLibraryView(tab: LibraryTab, view: LibraryView) = libraryDataStore.setLibraryView(tab, view)
 
-    suspend fun setDownloadView(view: LibraryView) = libraryDataStore.setDownloadView(view)
-
-    suspend fun setReleaseSort(sort: LibrarySort) = libraryDataStore.setReleaseSort(sort)
-
-    suspend fun setPlaylistSort(sort: LibrarySort) = libraryDataStore.setPlaylistSort(sort)
-
-    suspend fun setArtistSort(sort: ArtistSort) = libraryDataStore.setArtistSort(sort)
-
-    suspend fun setFavoriteSort(sort: LibrarySort) = libraryDataStore.setFavoriteSort(sort)
-
-    suspend fun setDownloadSort(sort: DownloadSort) = libraryDataStore.setDownloadSort(sort)
+    suspend fun setLibrarySort(tab: LibraryTab, sort: LibrarySort) = libraryDataStore.setLibrarySort(tab, sort)
 
     fun releases(query: String, sort: LibrarySort): Flow<PagingData<Release>> =
         pager { database.releaseDao().releases(searchKey(query), sort) }
@@ -90,7 +76,7 @@ class LibraryRepository @Inject constructor(
         pager { database.playlistDao().playlists(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
-    fun artists(query: String, sort: ArtistSort): Flow<PagingData<ArtistSummary>> =
+    fun artists(query: String, sort: LibrarySort): Flow<PagingData<ArtistSummary>> =
         pager { database.artistDao().artists(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
@@ -98,19 +84,19 @@ class LibraryRepository @Inject constructor(
         pager { songDao.songs(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
-    fun downloads(query: String, sort: DownloadSort): Flow<PagingData<Song>> =
+    fun downloads(query: String, sort: LibrarySort): Flow<PagingData<Song>> =
         pager { songDao.downloads(searchKey(query), sort) }
             .map { page -> page.map { it.asModel() } }
 
     suspend fun favoriteList(query: String, sort: LibrarySort): List<Song> =
         songDao.songList(searchKey(query), sort).map { it.asModel() }
 
-    suspend fun downloadList(query: String, sort: DownloadSort): List<Song> =
+    suspend fun downloadList(query: String, sort: LibrarySort): List<Song> =
         songDao.downloadList(searchKey(query), sort).map { it.asModel() }
 
     fun song(id: Uuid): Flow<Song?> = songDao.observe(id).map { it?.asModel() }
 
-    suspend fun setFavorite(song: Song, isFavorite: Boolean) = session.withAccount {
+    suspend fun setFavorite(song: Song, isFavorite: Boolean) = session.withAccount(::sessionEnded) {
         if (isFavorite) {
             call { libraryApi.favoriteSong(song.id) }
             database.withWriteTransaction {
@@ -125,7 +111,7 @@ class LibraryRepository @Inject constructor(
 
     suspend fun sync() {
         val requestedVersion = syncVersion
-        val actor = session.activeAccountId.first() ?: throw AppException(AppError.SESSION_ENDED)
+        val actor = session.activeAccountId.first() ?: throw sessionEnded()
         syncMutex.withLock {
             // Home, app startup and pull-to-refresh share an in-flight successful sync.
             if (syncVersion != requestedVersion && syncedUser == actor) return@withLock
@@ -136,11 +122,11 @@ class LibraryRepository @Inject constructor(
     }
 
     private suspend fun syncLibrary(actor: Uuid) {
-        session.withAccount { current ->
-            if (current != actor) throw AppException(AppError.SESSION_ENDED)
+        session.withAccount(::sessionEnded) { current ->
+            if (current != actor) throw sessionEnded()
             val before = database.withWriteTransaction { database.librarySnapshot() }
             val response = call { libraryApi.sync(before.request()) }
-            if (session.activeAccountId.first() != actor) throw AppException(AppError.SESSION_ENDED)
+            if (session.activeAccountId.first() != actor) throw sessionEnded()
             val removed = database.withWriteTransaction { database.applySync(response) }
             removeSongMedia(removed)
         }
@@ -163,18 +149,21 @@ class LibraryRepository @Inject constructor(
     private fun <T : Any> pager(source: () -> PagingSource<Int, T>): Flow<PagingData<T>> =
         Pager(PagingConfig(pageSize = PAGE_SIZE), pagingSourceFactory = source).flow
 
+    private fun sessionEnded() = LibraryException(LibraryError.SESSION_ENDED)
+
     private suspend fun <T> call(block: suspend () -> T): T = networkCall(
         httpError = { error ->
-            AppException(
+            LibraryException(
                 when (error.code()) {
-                    400 -> AppError.INVALID_INPUT
-                    401 -> AppError.SESSION_ENDED
-                    else -> AppError.SERVER
+                    400 -> LibraryError.INVALID_INPUT
+                    401 -> LibraryError.SESSION_ENDED
+                    else -> LibraryError.SERVER
                 },
                 error
             )
         },
-        serializationError = { AppException(AppError.SERVER, it) },
+        networkError = { LibraryException(LibraryError.NETWORK, it) },
+        serializationError = { LibraryException(LibraryError.INVALID_RESPONSE, it) },
         block = block
     )
 }

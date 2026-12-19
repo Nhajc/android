@@ -5,8 +5,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.nhajc.android.data.model.ArtistSort
-import com.nhajc.android.data.model.DownloadSort
 import com.nhajc.android.data.model.LibrarySettings
 import com.nhajc.android.data.model.LibrarySort
 import com.nhajc.android.data.model.LibraryTab
@@ -18,17 +16,21 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 class LibraryDataStore(private val dataStore: DataStore<Preferences>) {
-    private val defaults = LibrarySettings()
     private val libraryTabKey = stringPreferencesKey("library_tab")
-    private val libraryViewKeys = LibraryTab.entries.associateWith {
-        stringPreferencesKey("library_view_${it.name.lowercase()}")
-    }
-    private val downloadViewKey = stringPreferencesKey("download_view")
-    private val releaseSortKey = stringPreferencesKey("release_sort")
-    private val playlistSortKey = stringPreferencesKey("playlist_sort")
-    private val artistSortKey = stringPreferencesKey("artist_sort")
-    private val favoriteSortKey = stringPreferencesKey("favorite_sort")
-    private val downloadSortKey = stringPreferencesKey("download_sort")
+    private val libraryViewKeys = mapOf(
+        LibraryTab.RELEASES to stringPreferencesKey("release_view"),
+        LibraryTab.PLAYLISTS to stringPreferencesKey("playlist_view"),
+        LibraryTab.ARTISTS to stringPreferencesKey("artist_view"),
+        LibraryTab.FAVORITES to stringPreferencesKey("favorite_view"),
+        LibraryTab.DOWNLOADS to stringPreferencesKey("download_view")
+    )
+    private val librarySortKeys = mapOf(
+        LibraryTab.RELEASES to stringPreferencesKey("release_sort"),
+        LibraryTab.PLAYLISTS to stringPreferencesKey("playlist_sort"),
+        LibraryTab.ARTISTS to stringPreferencesKey("artist_sort"),
+        LibraryTab.FAVORITES to stringPreferencesKey("favorite_sort"),
+        LibraryTab.DOWNLOADS to stringPreferencesKey("download_sort")
+    )
 
     private val preferences = dataStore.data.catch {
         if (it !is IOException) throw it
@@ -36,42 +38,25 @@ class LibraryDataStore(private val dataStore: DataStore<Preferences>) {
     }
 
     val librarySettings: Flow<LibrarySettings> = preferences.map { values ->
-        val tab = LibraryTab.entries.find { it.name == values[libraryTabKey] } ?: defaults.tab
-        val viewKey = libraryViewKeys.getValue(tab)
+        val tab = LibraryTab.entries.find { it.name == values[libraryTabKey] } ?: LibraryTab.RELEASES
+        val view = values[libraryViewKeys.getValue(tab)]
+        val sort = values[librarySortKeys.getValue(tab)]
 
         LibrarySettings(
             tab = tab,
-            view = LibraryView.entries.find { it.name == values[viewKey] } ?: defaults.view,
-            releaseSort = LibrarySort.entries.find { it.name == values[releaseSortKey] } ?: defaults.releaseSort,
-            playlistSort = LibrarySort.entries.find { it.name == values[playlistSortKey] } ?: defaults.playlistSort,
-            artistSort = ArtistSort.entries.find { it.name == values[artistSortKey] } ?: defaults.artistSort,
-            favoriteSort = LibrarySort.entries.find { it.name == values[favoriteSortKey] } ?: defaults.favoriteSort
+            view = LibraryView.entries.find { it.name == view } ?: LibraryView.LIST,
+            sort = tab.sortOptions.find { it.name == sort } ?: LibrarySort.RECENT
         )
-    }.distinctUntilChanged()
-
-    val downloadSort: Flow<DownloadSort> = preferences.map { values ->
-        DownloadSort.entries.find { it.name == values[downloadSortKey] } ?: DownloadSort.RECENT
-    }.distinctUntilChanged()
-
-    val downloadView: Flow<LibraryView> = preferences.map { values ->
-        LibraryView.entries.find { it.name == values[downloadViewKey] } ?: LibraryView.LIST
     }.distinctUntilChanged()
 
     suspend fun setLibraryTab(tab: LibraryTab) = save(libraryTabKey, tab)
 
     suspend fun setLibraryView(tab: LibraryTab, view: LibraryView) = save(libraryViewKeys.getValue(tab), view)
 
-    suspend fun setDownloadView(view: LibraryView) = save(downloadViewKey, view)
-
-    suspend fun setReleaseSort(sort: LibrarySort) = save(releaseSortKey, sort)
-
-    suspend fun setPlaylistSort(sort: LibrarySort) = save(playlistSortKey, sort)
-
-    suspend fun setArtistSort(sort: ArtistSort) = save(artistSortKey, sort)
-
-    suspend fun setFavoriteSort(sort: LibrarySort) = save(favoriteSortKey, sort)
-
-    suspend fun setDownloadSort(sort: DownloadSort) = save(downloadSortKey, sort)
+    suspend fun setLibrarySort(tab: LibraryTab, sort: LibrarySort) {
+        require(sort in tab.sortOptions)
+        save(librarySortKeys.getValue(tab), sort)
+    }
 
     private suspend fun save(key: Preferences.Key<String>, value: Enum<*>) {
         dataStore.edit { values ->

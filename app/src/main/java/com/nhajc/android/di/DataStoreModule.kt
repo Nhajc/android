@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.nhajc.android.data.datastore.LibraryDataStore
+import com.nhajc.android.data.datastore.MusicMapDataStore
 import com.nhajc.android.data.datastore.QueueDataStore
 import com.nhajc.android.data.datastore.SessionDataStore
 import com.nhajc.android.data.datastore.SettingsDataStore
@@ -27,6 +28,9 @@ private val Context.libraryDataStore: DataStore<Preferences> by
 private val Context.queueDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "queue")
 
+private val Context.musicMapDataStore: DataStore<Preferences> by
+    preferencesDataStore(name = "music_map")
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DataStoreModule {
@@ -48,4 +52,9 @@ object DataStoreModule {
     @Provides
     @Singleton
     fun queueDataStore(@ApplicationContext context: Context): QueueDataStore = QueueDataStore(context.queueDataStore)
+
+    @Provides
+    @Singleton
+    fun musicMapDataStore(@ApplicationContext context: Context): MusicMapDataStore =
+        MusicMapDataStore(context.musicMapDataStore)
 }

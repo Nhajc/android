@@ -22,7 +22,7 @@ import androidx.room3.withWriteTransaction
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.nhajc.android.data.database.AppDatabase
-import com.nhajc.android.data.model.PlaySourceType
+import com.nhajc.android.data.model.CollectionType
 import com.nhajc.android.data.model.QueueState
 import com.nhajc.android.data.repository.AccountSession
 import com.nhajc.android.data.repository.DownloadRepository
@@ -128,7 +128,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun savePosition(player: Player) {
         val entry = player.currentMediaItem?.playbackEntry() ?: return
-        val position = QueueState(player.currentMediaItemIndex, player.currentPosition, queueListener.hasStarted)
+        val position = QueueState(entry.position, player.currentPosition, queueListener.hasStarted)
 
         scope.launch {
             account.accountMutex.withLock {
@@ -210,12 +210,11 @@ class PlaybackService : MediaLibraryService() {
                     database.withWriteTransaction {
                         database.songDao().playFavorite(songId, time)
                         database.artistDao().playCredits(songId, time)
-                        val source = entry.source
-                        if (source != null) {
-                            when (source.type) {
-                                PlaySourceType.RELEASE -> database.releaseDao().playRelease(source.id, time)
-                                PlaySourceType.PLAYLIST -> database.playlistDao().playPlaylist(source.id, time)
-                            }
+                        val collectionId = entry.collectionId ?: return@withWriteTransaction
+                        when (entry.collectionType) {
+                            CollectionType.RELEASE -> database.releaseDao().playRelease(collectionId, time)
+                            CollectionType.PLAYLIST -> database.playlistDao().playPlaylist(collectionId, time)
+                            null -> Unit
                         }
                     }
                 }
@@ -239,23 +238,13 @@ class PlaybackService : MediaLibraryService() {
                         future.setException(IllegalStateException("Sign in to resume playback"))
                         return@withLock
                     }
-                    val saved = queueRepository.saved()
+                    val saved = queueRepository.getQueue()
                     if (saved.songs.isEmpty()) {
                         future.setException(IllegalStateException("No saved queue"))
                         return@withLock
                     }
                     val quality = settingsRepository.audioQuality.first()
-                    val items = saved.songs.map { it.asMediaItem(quality) }
-                    val index = saved.state.position.coerceIn(items.indices)
-                    val position = saved.state.songElapsedMs.coerceAtLeast(0)
-                    val continuingIndex = index.takeIf { saved.state.hasStarted && saved.state.position == index }
-                    future.set(
-                        MediaItemsWithStartPosition(
-                            items.withPlaybackContext(actor, saved.source, continuingIndex),
-                            index,
-                            position
-                        )
-                    )
+                    future.set(saved.asMediaItemsWithStartPosition(actor, quality))
                 }
             }
 

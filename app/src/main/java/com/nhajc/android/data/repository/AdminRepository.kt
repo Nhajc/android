@@ -4,28 +4,26 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.room3.withWriteTransaction
-import com.nhajc.android.data.model.AdminArtist
-import com.nhajc.android.data.model.AdminArtistDetail
 import com.nhajc.android.data.model.AdminError
 import com.nhajc.android.data.model.AdminException
 import com.nhajc.android.data.model.AdminFile
 import com.nhajc.android.data.model.AdminGenre
-import com.nhajc.android.data.model.AdminList
-import com.nhajc.android.data.model.AdminRelease
 import com.nhajc.android.data.model.AdminReleaseDetail
 import com.nhajc.android.data.model.AdminSong
 import com.nhajc.android.data.model.AdminValidation
+import com.nhajc.android.data.model.Artist
 import com.nhajc.android.data.model.ArtistDraft
+import com.nhajc.android.data.model.ArtistSummary
+import com.nhajc.android.data.model.Release
 import com.nhajc.android.data.model.ReleaseDraft
+import com.nhajc.android.data.model.Slice
 import com.nhajc.android.data.model.UploadQueueItem
 import com.nhajc.android.data.network.AdminApi
 import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.SearchApi
 import com.nhajc.android.data.network.model.ArtistRequest
-import com.nhajc.android.data.network.model.ArtistSummaryResponse
 import com.nhajc.android.data.network.model.GenreRequest
 import com.nhajc.android.data.network.model.ReleaseRequest
-import com.nhajc.android.data.network.model.ReleaseSummaryResponse
 import com.nhajc.android.data.network.model.ReorderSongsRequest
 import com.nhajc.android.data.network.model.SongRequest
 import com.nhajc.android.data.network.model.SongUploadResponse
@@ -56,32 +54,39 @@ class AdminRepository @Inject constructor(
     private val playback: com.nhajc.android.playback.PlaybackController,
     private val downloads: DownloadRepository
 ) {
-    suspend fun findArtists(query: String, page: Int = 0): AdminList<AdminArtist> = adminCall {
+    suspend fun findArtists(query: String, page: Int = 0): Slice<ArtistSummary> = adminCall {
         val response = search.searchArtists(query.trim().takeIf { it.isNotEmpty() }, page, 20)
-        AdminList(response.content.map { it.admin() }, page, response.hasNext)
+        Slice(response.content.map { it.asModel() }, response.hasNext)
     }
 
-    suspend fun findReleases(query: String, page: Int = 0): AdminList<AdminRelease> = adminCall {
+    suspend fun findReleases(query: String, page: Int = 0): Slice<Release> = adminCall {
         val response = search.searchReleases(query.trim().takeIf { it.isNotEmpty() }, page, 20)
-        AdminList(response.content.map { it.admin() }, page, response.hasNext)
+        Slice(response.content.map { it.asModel() }, response.hasNext)
     }
 
-    suspend fun getArtist(id: Uuid): AdminArtistDetail = adminCall {
+    suspend fun getArtist(id: Uuid): Artist = adminCall {
         val result = catalog.getArtist(id)
-        AdminArtistDetail(AdminArtist(result.id, result.name, result.avatarUrl), result.releases.map { it.admin() })
+        Artist(
+            result.id,
+            result.name,
+            result.avatarUrl,
+            isFollowed = result.followedAt != null,
+            releases = result.releases.map { it.asModel() }
+        )
     }
 
     suspend fun getRelease(id: Uuid): AdminReleaseDetail = adminCall {
         val result = catalog.getRelease(id)
         AdminReleaseDetail(
-            AdminRelease(
+            Release(
                 result.id,
                 result.title,
-                result.coverUrl,
                 result.releaseType,
-                result.releaseDate.toString(),
-                result.artists.map { it.name },
-                result.songCount
+                result.releaseDate,
+                result.coverUrl,
+                result.artists.map { it.asModel() },
+                result.songCount,
+                isSaved = result.savedAt != null
             ),
             result.songs.map {
                 AdminSong(
@@ -90,12 +95,9 @@ class AdminRepository @Inject constructor(
                     it.durationSeconds,
                     it.id,
                     it.description,
-                    it.artists.map { a ->
-                        a.admin()
-                    }
+                    it.artists.map { artist -> artist.asModel() }
                 )
             },
-            result.artists.map { it.admin() },
             result.genreIds.toSet()
         )
     }
@@ -109,9 +111,9 @@ class AdminRepository @Inject constructor(
         admin.stageSong(id, file.part(AUDIO_LIMIT, progress, processing))
     }
 
-    suspend fun findGenres(query: String?, page: Int): AdminList<AdminGenre> = adminCall {
+    suspend fun findGenres(query: String?, page: Int): Slice<AdminGenre> = adminCall {
         val result = search.searchGenres(query?.trim()?.takeIf(String::isNotEmpty), page, 100)
-        AdminList(result.content.map { AdminGenre(it.id, it.name) }, page, result.hasNext)
+        Slice(result.content.map { AdminGenre(it.id, it.name) }, result.hasNext)
     }
 
     suspend fun updateArtist(id: Uuid, draft: ArtistDraft) = adminCall {
@@ -139,23 +141,28 @@ class AdminRepository @Inject constructor(
         admin.updateGenre(id, GenreRequest(name.trim()))
     }
 
-    suspend fun updateSong(releaseId: Uuid, id: Uuid, title: String, description: String, credits: List<AdminArtist>) =
-        adminCall {
-            if (AdminValidation.name(title) != null || description.length > 4000 || credits.size !in 1..20) {
-                throw AdminException(AdminError.INVALID_INPUT)
-            }
-            admin.updateSong(
-                releaseId,
-                id,
-                SongRequest(
-                    title.trim(),
-                    description.trim().takeIf(String::isNotEmpty),
-                    credits.map {
-                        it.id
-                    }
-                )
-            )
+    suspend fun updateSong(
+        releaseId: Uuid,
+        id: Uuid,
+        title: String,
+        description: String,
+        credits: List<ArtistSummary>
+    ) = adminCall {
+        if (AdminValidation.name(title) != null || description.length > 4000 || credits.size !in 1..20) {
+            throw AdminException(AdminError.INVALID_INPUT)
         }
+        admin.updateSong(
+            releaseId,
+            id,
+            SongRequest(
+                title.trim(),
+                description.trim().takeIf(String::isNotEmpty),
+                credits.map {
+                    it.id
+                }
+            )
+        )
+    }
 
     suspend fun refreshArtistCache(id: Uuid) {
         val result = catalog.getArtist(id)
@@ -234,12 +241,12 @@ class AdminRepository @Inject constructor(
         admin.reorderSongs(id, ReorderSongsRequest(ids))
     }
 
-    suspend fun createArtist(draft: ArtistDraft): AdminArtistDetail = adminCall {
+    suspend fun createArtist(draft: ArtistDraft): Artist = adminCall {
         AdminValidation.name(draft.name)?.let { throw AdminException(it) }
         val id = admin.createArtist(ArtistRequest(draft.name.trim()), draft.image?.part(IMAGE_LIMIT)).id
         // Creation is already confirmed by HTTP 201. Reading the detail is a
         // separate action, so a later connection failure must not invite a duplicate POST.
-        AdminArtistDetail(AdminArtist(id, draft.name.trim(), draft.image?.uri?.toString()), emptyList())
+        Artist(id, draft.name.trim(), draft.image?.uri?.toString(), isFollowed = false, releases = emptyList())
     }
 
     suspend fun createGenre(name: String): Unit = adminCall(AdminError.GENRE_EXISTS) {
@@ -250,11 +257,12 @@ class AdminRepository @Inject constructor(
 
     suspend fun createRelease(draft: ReleaseDraft): AdminReleaseDetail = adminCall {
         AdminValidation.release(draft)?.let { throw AdminException(it) }
+        val date = LocalDate.parse(draft.date.trim())
         val result = admin.createRelease(
             ReleaseRequest(
                 draft.title.trim(),
                 draft.type,
-                LocalDate.parse(draft.date.trim()),
+                date,
                 draft.artists.map {
                     it.id
                 },
@@ -263,17 +271,18 @@ class AdminRepository @Inject constructor(
             draft.image?.part(IMAGE_LIMIT)
         )
         AdminReleaseDetail(
-            AdminRelease(
+            Release(
                 result.id,
                 draft.title.trim(),
-                draft.image?.uri?.toString(),
                 draft.type,
-                draft.date.trim(),
-                draft.artists.map { it.name },
-                0
+                date,
+                draft.image?.uri?.toString(),
+                draft.artists,
+                songCount = 0,
+                isSaved = false
             ),
             emptyList(),
-            draft.artists
+            draft.genreIds
         )
     }
 
@@ -408,7 +417,7 @@ private suspend fun <T> adminCall(conflict: AdminError = AdminError.CONFLICT, bl
         AdminException(
             when (error.code()) {
                 400 -> AdminError.INVALID_INPUT
-                401 -> AdminError.UNAUTHORIZED
+                401 -> AdminError.SESSION_ENDED
                 403 -> AdminError.FORBIDDEN
                 404 -> AdminError.NOT_FOUND
                 409 -> conflict
@@ -422,18 +431,6 @@ private suspend fun <T> adminCall(conflict: AdminError = AdminError.CONFLICT, bl
         )
     },
     networkError = { AdminException(AdminError.NETWORK, it) },
-    serializationError = { AdminException(AdminError.SERVER, it) },
+    serializationError = { AdminException(AdminError.INVALID_RESPONSE, it) },
     block = block
-)
-
-private fun ArtistSummaryResponse.admin() = AdminArtist(id, name, avatarUrl)
-
-private fun ReleaseSummaryResponse.admin() = AdminRelease(
-    id,
-    title,
-    coverUrl,
-    releaseType,
-    releaseDate.toString(),
-    artists.map { it.name },
-    songCount
 )

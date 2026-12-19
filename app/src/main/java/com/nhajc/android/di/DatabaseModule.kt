@@ -4,13 +4,9 @@ import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.nhajc.android.data.database.AppDatabase
+import com.nhajc.android.data.database.AppDatabaseMigration
 import com.nhajc.android.data.database.ArtistDao
-import com.nhajc.android.data.database.LibraryMigration
-import com.nhajc.android.data.database.LibraryQueryMigration
-import com.nhajc.android.data.database.MusicMapCleanupMigration
 import com.nhajc.android.data.database.MusicMapDao
-import com.nhajc.android.data.database.MusicMapMigration
-import com.nhajc.android.data.datastore.MusicMapDataStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,15 +19,10 @@ import javax.inject.Singleton
 object DatabaseModule {
     @Provides
     @Singleton
-    fun database(@ApplicationContext context: Context, musicMapStore: MusicMapDataStore): AppDatabase =
+    fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "nhajc.db")
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(
-                LibraryMigration,
-                MusicMapMigration,
-                MusicMapCleanupMigration(musicMapStore),
-                LibraryQueryMigration
-            )
+            .addMigrations(*AppDatabaseMigration().all)
             .build()
 
     @Provides

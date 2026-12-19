@@ -2,10 +2,10 @@ package com.nhajc.android.data.repository
 
 import androidx.room3.withWriteTransaction
 import com.nhajc.android.data.database.AppDatabase
+import com.nhajc.android.data.database.model.asModel
 import com.nhajc.android.data.model.Artist
 import com.nhajc.android.data.model.ArtistError
 import com.nhajc.android.data.model.ArtistException
-import com.nhajc.android.data.model.ArtistRelease
 import com.nhajc.android.data.network.CatalogApi
 import com.nhajc.android.data.network.LibraryApi
 import com.nhajc.android.data.network.model.ArtistSummaryResponse
@@ -35,17 +35,7 @@ class ArtistRepository @Inject constructor(
                 it.name,
                 it.avatarUrl,
                 it.followedAt != null,
-                releases.map { row ->
-                    val release = row.info
-                    ArtistRelease(
-                        release.id,
-                        release.title,
-                        release.coverUrl,
-                        release.releaseType,
-                        release.releaseDate,
-                        release.songCount
-                    )
-                }
+                releases.map { it.asModel() }
             )
         }
     }

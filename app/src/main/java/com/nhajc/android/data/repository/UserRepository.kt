@@ -5,11 +5,11 @@ import android.net.Uri
 import android.util.Log
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.datastore.SessionDataStore
-import com.nhajc.android.data.model.AppError
-import com.nhajc.android.data.model.AppException
 import com.nhajc.android.data.model.QueueState
 import com.nhajc.android.data.model.SessionTokens
 import com.nhajc.android.data.model.User
+import com.nhajc.android.data.model.UserError
+import com.nhajc.android.data.model.UserException
 import com.nhajc.android.data.network.AuthApi
 import com.nhajc.android.data.network.UserApi
 import com.nhajc.android.data.network.model.AuthResponse
@@ -55,7 +55,7 @@ class UserRepository @Inject constructor(
     val user: Flow<User?> = sessionStore.user
 
     suspend fun login(usernameOrEmail: String, password: String) {
-        val response = call(unauthorized = AppError.INVALID_CREDENTIALS) {
+        val response = call(unauthorized = UserError.INVALID_CREDENTIALS) {
             authApi.login(LoginRequest(usernameOrEmail, password))
         }
 
@@ -70,20 +70,20 @@ class UserRepository @Inject constructor(
         start(response)
     }
 
-    suspend fun refreshUser() = session.withAccount {
+    suspend fun refreshUser() = session.withAccount(::sessionEnded) {
         val response = call { userApi.getMe() }
 
         sessionStore.updateUser(response.asModel())
     }
 
-    suspend fun updateAvatar(uri: Uri?) = session.withAccount {
+    suspend fun updateAvatar(uri: Uri?) = session.withAccount(::sessionEnded) {
         val avatar = if (uri == null) {
             null
         } else {
             readAvatar(uri)
         }
 
-        val response = call(badRequest = AppError.INVALID_AVATAR) {
+        val response = call(badRequest = UserError.INVALID_IMAGE) {
             userApi.updateMe(ProfileRequest, avatar)
         }
 
@@ -95,7 +95,7 @@ class UserRepository @Inject constructor(
         if (current != null) {
             try {
                 call { authApi.logout(RefreshTokenRequest(current.refreshToken)) }
-            } catch (exception: AppException) {
+            } catch (exception: UserException) {
                 Log.w(TAG, "Logout request failed, clearing the local session anyway", exception)
             }
         }
@@ -113,36 +113,40 @@ class UserRepository @Inject constructor(
                 queue.saveState(QueueState())
             }
         } catch (exception: IOException) {
-            throw AppException(AppError.SERVER, exception)
+            throw UserException(UserError.SERVER, exception)
         }
     }
 
     private suspend fun readAvatar(uri: Uri): MultipartBody.Part = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val type = resolver.getType(uri) ?: throw AppException(AppError.INVALID_AVATAR)
+        val type = resolver.getType(uri) ?: throw UserException(UserError.INVALID_IMAGE)
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw AppException(AppError.INVALID_AVATAR)
+            ?: throw UserException(UserError.INVALID_IMAGE)
 
         MultipartBody.Part.createFormData("file", "avatar", bytes.toRequestBody(type.toMediaType()))
     }
 
+    private fun sessionEnded() = UserException(UserError.SESSION_ENDED)
+
     private suspend fun <T> call(
-        unauthorized: AppError = AppError.SESSION_ENDED,
-        badRequest: AppError = AppError.INVALID_INPUT,
+        unauthorized: UserError = UserError.SESSION_ENDED,
+        badRequest: UserError = UserError.INVALID_INPUT,
         block: suspend () -> T
     ): T = networkCall(
         httpError = { error ->
-            AppException(
+            UserException(
                 when (error.code()) {
                     400 -> badRequest
                     401 -> unauthorized
-                    409 -> AppError.USER_EXISTS
-                    413 -> AppError.INVALID_AVATAR
-                    else -> AppError.SERVER
+                    409 -> UserError.USER_EXISTS
+                    413 -> UserError.INVALID_IMAGE
+                    else -> UserError.SERVER
                 },
                 error
             )
         },
+        networkError = { UserException(UserError.NETWORK, it) },
+        serializationError = { UserException(UserError.INVALID_RESPONSE, it) },
         block = block
     )
 }
