@@ -91,6 +91,7 @@ class MusicMapViewModel @Inject constructor(
         mutable.update { it.copy(loading = true, error = null) }
         readJob = viewModelScope.launch {
             try {
+                repository.requestSync()
                 var overview = repository.overview(days)
                 val detail = try {
                     repository.detail(selected, days, overview.snapshotId)

@@ -98,6 +98,7 @@ class HomeViewModel @Inject constructor(
         state.update { it.copy(musicMap = it.musicMap.copy(loading = true, error = null)) }
         mapJob = viewModelScope.launch {
             try {
+                musicMap.requestSync()
                 val regions = musicMap.regions()
                 currentCoroutineContext().ensureActive()
                 if (actor != owner) return@launch

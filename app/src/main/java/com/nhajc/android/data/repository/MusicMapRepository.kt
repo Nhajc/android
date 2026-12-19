@@ -1,15 +1,6 @@
 package com.nhajc.android.data.repository
 
 import android.content.Context
-import android.util.Log
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.nhajc.android.data.database.AppDatabase
 import com.nhajc.android.data.database.model.MusicMapEventEntity
 import com.nhajc.android.data.datastore.MusicMapDataStore
@@ -39,18 +30,19 @@ import com.nhajc.android.data.network.model.MusicPreferencesResponse
 import com.nhajc.android.data.network.model.MusicRegionResponse
 import com.nhajc.android.data.network.networkCall
 import com.nhajc.android.data.network.networkJson
-import com.nhajc.android.workers.MusicMapSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -71,7 +63,9 @@ class MusicMapRepository @Inject constructor(
 ) {
     private val dao = database.musicMapDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val work by lazy { WorkManager.getInstance(context) }
+    private val syncRequest =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val syncRequests: SharedFlow<Unit> = syncRequest.asSharedFlow()
     private val catalog by lazy {
         context.assets.open("music-map/catalog.json").bufferedReader().use {
             networkJson.decodeFromString<MusicCatalogResponse>(it.readText())
@@ -91,26 +85,12 @@ class MusicMapRepository @Inject constructor(
             account.activeAccountId.distinctUntilChanged().collectLatest { actor ->
                 if (previous != null && previous != actor) {
                     val old = requireNotNull(previous)
-                    work.cancelAllWorkByTag("music-map-$old")
                     account.accountMutex.withLock {
                         dao.clearEvents(old)
                         store.clear(old)
                     }
                 }
                 previous = actor
-                if (actor != null) {
-                    try {
-                        refreshSettings()
-                    } catch (
-                        exception: CancellationException
-                    ) {
-                        throw exception
-                    } catch (
-                        exception: Exception
-                    ) {
-                        Log.w("MusicMap", "Music Map settings will sync when connected", exception)
-                    }
-                }
             }
         }
     }
@@ -131,20 +111,12 @@ class MusicMapRepository @Inject constructor(
     suspend fun refreshSettings() = account.withAccount(::sessionEnded) { actor ->
         val response = call { api.preferences() }
         applySettings(actor, response)
-        if (response.enabled) {
-            schedulePeriodic(actor.toString())
-            if (dao.pending(actor).isNotEmpty()) enqueueSync(actor.toString())
-        }
     }
 
     suspend fun setSettings(enabled: Boolean, code: String?) = account.withAccount(::sessionEnded) { actor ->
         val response = call { api.preferences(MusicPreferencesRequest(enabled, code)) }
         applySettings(actor, response)
-        if (response.enabled) {
-            schedulePeriodic(actor.toString())
-        } else {
-            work.cancelAllWorkByTag("music-map-$actor")
-        }
+        if (response.enabled) requestSync()
     }
 
     private suspend fun applySettings(actor: Uuid, response: MusicPreferencesResponse) {
@@ -177,11 +149,16 @@ class MusicMapRepository @Inject constructor(
                     createdAt = startedAt
                 )
             )
-            enqueueSync(actor.toString())
+            requestSync()
         }
 
-    suspend fun sync(owner: String) = account.withAccount(::sessionEnded) { actor ->
-        if (actor.toString() != owner) return@withAccount
+    // No visible Activity means no subscriber; the outbox is sent on the next app start.
+    fun requestSync() {
+        syncRequest.tryEmit(Unit)
+    }
+
+    /** Called by the visible app, like Library sync; playback only writes the outbox. */
+    suspend fun sync() = account.withAccount(::sessionEnded) { actor ->
         val settingsResponse = call { api.preferences() }
         applySettings(actor, settingsResponse)
         if (!settingsResponse.enabled) return@withAccount
@@ -197,22 +174,6 @@ class MusicMapRepository @Inject constructor(
             if (acknowledged.isEmpty()) throw MusicMapException(MusicMapError.SERVER)
             dao.acknowledge(actor, acknowledged)
         }
-    }
-
-    private fun enqueueSync(owner: String) {
-        val request = OneTimeWorkRequestBuilder<MusicMapSyncWorker>()
-            .setInputData(Data.Builder().putString("owner", owner).build())
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .addTag("music-map-$owner").build()
-        work.enqueueUniqueWork("music-map-send-$owner", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
-    }
-
-    private fun schedulePeriodic(owner: String) {
-        val request = PeriodicWorkRequestBuilder<MusicMapSyncWorker>(15, TimeUnit.MINUTES)
-            .setInputData(Data.Builder().putString("owner", owner).build())
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .addTag("music-map-$owner").build()
-        work.enqueueUniquePeriodicWork("music-map-periodic-$owner", ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
     suspend fun candidates(type: String, query: String): List<MusicMapAssignmentCandidate> = call {
